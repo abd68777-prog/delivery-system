@@ -43,8 +43,61 @@ docker compose up -d --build
 | `redis` | الكاش والطوابير والجلسات | `6380` |
 | `queue` | `php artisan queue:work` | — |
 | `scheduler` | `php artisan schedule:work` | — |
+| `reverb` | سيرفر WebSocket للبث المباشر (Reverb) | `8080` |
 
 > المنافذ `3307` و `6380` مختارة عشان ما تتعارض مع MySQL أو Redis شغّالين محلياً (مثلاً Laragon).
+
+### تسجيل الدخول (Clerk)
+
+تسجيل الدخول بيصير بالواجهة عن طريق Clerk (إيميل + كلمة سر، وكود OTP عند التسجيل). الـ API بيتحقق من توكن Clerk (`Authorization: Bearer ...`) بكل طلب، وما في كلمات سر مخزنة بقاعدة بياناتنا.
+
+**1. الإعدادات بملف `.env`:**
+
+```env
+CLERK_ISSUER=https://your-app.clerk.accounts.dev   # رابط Frontend API تبع Clerk
+CLERK_JWT_KEY=                                     # اختياري: المفتاح العام (PEM) بدل جلب JWKS
+FRONTEND_URL=http://localhost:3000                 # للـ CORS و Reverb وفحص azp
+```
+
+**2. لازم تضيف claims للـ session token** من لوحة Clerk (Sessions → Customize session token):
+
+```json
+{
+  "email": "{{user.primary_email_address}}",
+  "email_verified": "{{user.email_verified}}",
+  "name": "{{user.full_name}}"
+}
+```
+
+بدون `email` و `email_verified` ما بيقدر أي مستخدم يسجّل دخول لأول مرة، لأن الربط بيصير بالإيميل المؤكَّد فقط.
+
+**3. المدير الأول:**
+
+```bash
+# بملف .env
+FIRST_MANAGER_EMAIL=boss@example.com
+FIRST_MANAGER_NAME="اسم المدير"
+
+docker compose exec app php artisan db:seed
+```
+
+بعدها المدير بيضيف باقي المستخدمين من شاشة المستخدمين (إيميل + دور). أول ما يسجّل المستخدم دخول بـ Clerk بنفس الإيميل (بعد تأكيده)، حسابه بينربط تلقائياً.
+
+**ردود الخطأ:** كلها بالشكل `{ code, message }` والرسالة بالعربي:
+
+| الحالة | الكود |
+|---|---|
+| 401 | `UNAUTHENTICATED`: لا يوجد توكن أو التوكن غير صالح |
+| 403 | `ACCOUNT_NOT_AUTHORIZED`: الإيميل مش بالقائمة أو غير مؤكَّد |
+| 403 | `ACCOUNT_INACTIVE`: الحساب موقوف (بيتفحص بكل طلب) |
+| 403 | `FORBIDDEN`: ما عندك صلاحية |
+| 404 | `NOT_FOUND` |
+| 409 | كود حسب الحالة، والرسائل بملف `lang/ar/errors.php` |
+| 422 | أخطاء التحقق بشكل Laravel العادي `{ message, errors }` وبالعربي |
+
+كل رد فيه الهيدر `X-Server-Time` بوقت السيرفر.
+
+**البث المباشر:** القنوات الخاصة بتتحقق بنفس التوكن عن طريق `POST /broadcasting/auth`.
 
 ### الاتصال بقاعدة البيانات من جهازك
 
@@ -102,6 +155,7 @@ docker compose restart queue
 | `APP_PORT` | `8000` | منفذ الموقع |
 | `FORWARD_DB_PORT` | `3307` | منفذ MySQL على جهازك |
 | `FORWARD_REDIS_PORT` | `6380` | منفذ Redis على جهازك |
+| `FORWARD_REVERB_PORT` | `8080` | منفذ Reverb (WebSocket) على جهازك |
 | `DB_DATABASE` | `delivery` | اسم قاعدة البيانات |
 | `DB_USERNAME` | `delivery` | مستخدم قاعدة البيانات |
 | `DB_PASSWORD` | `secret` | كلمة السر |

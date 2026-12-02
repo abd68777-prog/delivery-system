@@ -14,6 +14,11 @@ x-app-env: &app-env
   CACHE_STORE: redis
   QUEUE_CONNECTION: redis
   SESSION_DRIVER: redis
+  BROADCAST_CONNECTION: reverb
+  # Where the app publishes events (container to container)
+  REVERB_HOST: reverb
+  REVERB_PORT: 8080
+  REVERB_SCHEME: http
 
 services:
   app:
@@ -59,6 +64,20 @@ services:
     image: delivery-system-app
     restart: unless-stopped
     command: php artisan schedule:work
+    environment:
+      <<: *app-env
+    volumes:
+      - ./:/var/www/html
+    depends_on:
+      - app
+
+  # WebSocket server for broadcasting; the frontend connects to ws://localhost:8080
+  reverb:
+    image: delivery-system-app
+    restart: unless-stopped
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    ports:
+      - "${FORWARD_REVERB_PORT:-8080}:8080"
     environment:
       <<: *app-env
     volumes:

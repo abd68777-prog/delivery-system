@@ -28,6 +28,22 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'clerk' => [
+        // e.g. https://your-app.clerk.accounts.dev (the "iss" claim of session tokens)
+        'issuer' => env('CLERK_ISSUER'),
+
+        // Optional PEM public key (Clerk dashboard > API keys > JWT public key).
+        // When set, tokens are verified without fetching the JWKS over the network.
+        'jwt_key' => env('CLERK_JWT_KEY'),
+
+        // Allowed values of the "azp" claim (the frontend origins).
+        'authorized_parties' => array_values(array_filter(array_map('trim', explode(',', (string) env('FRONTEND_URL', 'http://localhost:3000'))))),
+
+        'leeway' => (int) env('CLERK_CLOCK_SKEW', 5),
+
+        'jwks_cache_ttl' => 3600,
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

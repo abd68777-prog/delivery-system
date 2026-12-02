@@ -42,6 +42,28 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // Verifies the Clerk session token (Bearer) on every API request.
+        // Registered in AppServiceProvider via Auth::viaRequest().
+        'clerk' => [
+            'driver' => 'clerk',
+            'provider' => 'users',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | First Manager
+    |--------------------------------------------------------------------------
+    |
+    | The first manager account is created by FirstManagerSeeder. All other
+    | users are added by a manager from the users screen.
+    |
+    */
+
+    'first_manager' => [
+        'email' => env('FIRST_MANAGER_EMAIL'),
+        'name' => env('FIRST_MANAGER_NAME'),
     ],
 
     /*
