@@ -71,8 +71,8 @@ const quote = (arg) => (shell && /\s/.test(arg) ? `"${arg}"` : arg);
 try {
     const result = spawnSync(
         'npx',
-        ['--yes', 'newman@6', 'run', join(here, 'delivery-system.postman_collection.json'), '-e', envFile, '--reporters', 'cli', ...args].map(quote),
-        { stdio: 'inherit', shell },
+        ['--yes', 'newman@6', 'run', join(here, 'delivery-system.postman_collection.json'), '-e', envFile, '--working-dir', root, '--reporters', 'cli', ...args].map(quote),
+        { stdio: 'inherit', shell, cwd: root },
     );
     process.exitCode = result.status ?? 1;
 } finally {

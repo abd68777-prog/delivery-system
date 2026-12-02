@@ -175,13 +175,36 @@ return [
     |--------------------------------------------------------------------------
     */
 
-    'custom' => [],
+    'custom' => [
+        'work_day_start' => [
+            'date_format' => 'اكتب بداية يوم العمل بالشكل HH:MM، مثل 06:00.',
+        ],
+        'text' => [
+            'unique' => 'هذا السبب موجود من قبل.',
+        ],
+    ],
 
     'attributes' => [
         'name' => 'الاسم',
         'email' => 'البريد الإلكتروني',
         'role' => 'الدور',
-        'is_active' => 'حالة الحساب',
+        'is_active' => 'الحالة',
+
+        // Settings (SRS §4.7)
+        'office_name' => 'اسم المكتب',
+        'office_phone' => 'هاتف المكتب',
+        'logo' => 'الشعار',
+        'default_fee' => 'الأجرة الافتراضية',
+        'default_office_share' => 'حصة المكتب الافتراضية',
+        'max_open_orders_per_captain' => 'الحد الأقصى للطلبات المفتوحة لكل كابتن',
+        'work_day_start' => 'بداية يوم العمل',
+        'invoice_show_old_currency' => 'إظهار العملة القديمة على الفاتورة',
+        'alert_sound_enabled' => 'صوت التنبيه',
+        'waiting_alert_minutes' => 'مدة تنبيه الانتظار بالدقائق',
+        'late_alert_minutes' => 'مدة تنبيه التأخير بالدقائق',
+
+        // Cancellation reasons
+        'text' => 'نص السبب',
     ],
 
 ];

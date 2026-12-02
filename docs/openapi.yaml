@@ -1266,7 +1266,10 @@ paths:
     put:
       tags: [الإعدادات]
       summary: تعديل الإعدادات
-      description: كل تغيير يُسجَّل، ويسري على الطلبات الجديدة فقط. تخفيض الحد الأقصى لا يمسّ الطلبات المسندة سابقًا.
+      description: |
+        كل حقل اختياري؛ يُغيَّر ما يُرسل فقط، والمفاتيح غير المعروفة تُتجاهل.
+        تُسجَّل الحقول التي تغيّرت فعلًا (قبل/بعد) في سجل واحد، ولا سجل إن لم يتغيّر شيء.
+        يسري على الطلبات الجديدة فقط (الأجرة والحصة مثبّتتان على كل طلب). تخفيض الحد الأقصى لا يمسّ الطلبات المسندة سابقًا.
       operationId: updateSettings
       x-roles: [admin]
       requestBody:
@@ -1290,6 +1293,7 @@ paths:
     post:
       tags: [الإعدادات]
       summary: رفع شعار المكتب
+      description: يُستبدل الشعار ويُسجَّل التغيير (`office_logo_path`). يُعاد رابطه في `office_logo_url`.
       operationId: uploadLogo
       x-roles: [admin]
       requestBody:
@@ -1300,7 +1304,7 @@ paths:
               type: object
               required: [logo]
               properties:
-                logo: { type: string, format: binary, description: 'PNG أو JPG، حتى 2MB' }
+                logo: { type: string, format: binary, description: 'PNG أو JPG، حتى 2MB و4000×4000 بكسل' }
       responses:
         '200':
           description: رُفع
@@ -1317,7 +1321,7 @@ paths:
     get:
       tags: [الإعدادات]
       summary: الإعدادات التشغيلية اللازمة للدورين
-      description: ما تحتاجه شاشات العمل اليومي فقط، دون حصة المكتب الافتراضية.
+      description: ما تحتاجه شاشات العمل اليومي فقط، دون حصة المكتب الافتراضية. لأي مستخدم مسجّل.
       operationId: getPublicSettings
       responses:
         '200':
@@ -1328,12 +1332,15 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/PublicSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
 
   /cancel-reasons:
     get:
       tags: [الإعدادات]
       summary: أسباب الإلغاء
-      description: المدير يرى الكل؛ قائمة الاختيار تستخدم `active_only=true`.
+      description: |
+        الافتراضي الأسباب الفعّالة فقط (قائمة اختيار سبب الإلغاء)، بترتيب الإضافة.
+        `active_only=false` يعرض المعطّلة أيضًا، لمن يملك `settings.manage` فقط؛ غيره يرى الفعّالة دائمًا.
       operationId: listCancelReasons
       parameters:
         - name: active_only
@@ -1353,6 +1360,7 @@ paths:
     post:
       tags: [الإعدادات]
       summary: إضافة سبب إلغاء
+      description: النص لا يتكرر بين الأسباب. تُسجَّل الإضافة.
       operationId: createCancelReason
       x-roles: [admin]
       requestBody:
@@ -1381,7 +1389,9 @@ paths:
     put:
       tags: [الإعدادات]
       summary: تعديل سبب إلغاء أو تفعيله/تعطيله
-      description: لا حذف؛ التعطيل يخفيه من قائمة الاختيار ويبقيه على الطلبات القديمة.
+      description: |
+        يُرسل النص دائمًا، و`is_active` اختياري. لا حذف؛ التعطيل يخفيه من قائمة الاختيار ويبقيه على الطلبات القديمة.
+        يُسجَّل ما تغيّر فقط.
       operationId: updateCancelReason
       x-roles: [admin]
       requestBody:
@@ -2193,8 +2203,8 @@ components:
     Settings:
       type: object
       properties:
-        office_name: { type: string }
-        office_phone: { type: string }
+        office_name: { type: [string, 'null'] }
+        office_phone: { type: [string, 'null'] }
         office_logo_url: { type: [string, 'null'] }
         default_fee: { $ref: '#/components/schemas/Money' }
         default_office_share: { $ref: '#/components/schemas/Money', description: يبدأ بصفر }
@@ -2204,26 +2214,30 @@ components:
         alert_sound_enabled: { type: boolean, default: true }
         waiting_alert_minutes: { type: integer, minimum: 1, default: 10 }
         late_alert_minutes: { type: integer, minimum: 1, default: 60 }
-        updated_by: { oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }] }
-        updated_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        updated_by:
+          description: صاحب آخر تغيير مسجّل على الإعدادات؛ null قبل أول تغيير
+          oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }]
+        updated_at:
+          description: وقت آخر تغيير مسجّل؛ null قبل أول تغيير
+          oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }]
     SettingsInput:
       type: object
       minProperties: 1
       properties:
-        office_name: { type: string, maxLength: 100 }
-        office_phone: { type: string, maxLength: 30 }
+        office_name: { type: [string, 'null'], maxLength: 100 }
+        office_phone: { type: [string, 'null'], maxLength: 30 }
         default_fee: { $ref: '#/components/schemas/Money' }
         default_office_share: { $ref: '#/components/schemas/Money' }
         max_open_orders_per_captain: { type: integer, minimum: 1, maximum: 5 }
-        work_day_start: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        work_day_start: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', example: '06:00' }
         invoice_show_old_currency: { type: boolean }
         alert_sound_enabled: { type: boolean }
-        waiting_alert_minutes: { type: integer, minimum: 1 }
-        late_alert_minutes: { type: integer, minimum: 1 }
+        waiting_alert_minutes: { type: integer, minimum: 1, maximum: 1440 }
+        late_alert_minutes: { type: integer, minimum: 1, maximum: 1440 }
     PublicSettings:
       type: object
       properties:
-        office_name: { type: string }
+        office_name: { type: [string, 'null'] }
         default_fee: { $ref: '#/components/schemas/Money' }
         max_open_orders_per_captain: { type: integer }
         work_day_start: { type: string }
@@ -2240,7 +2254,7 @@ components:
       type: object
       required: [text]
       properties:
-        text: { type: string, minLength: 1, maxLength: 100 }
+        text: { type: string, minLength: 1, maxLength: 100, description: فريد بين الأسباب }
         is_active: { type: boolean, default: true }
 
     # ─── اللوحة الرئيسية ───

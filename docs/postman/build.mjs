@@ -48,7 +48,7 @@ function url(base, path, query = []) {
  * @param {string} method
  * @param {string} path   e.g. /api/v1/users/{{user_id}}
  */
-function api(name, method, path, { body, form, auth, test, pre, description, query } = {}) {
+function api(name, method, path, { body, form, files, auth, test, pre, description, query } = {}) {
     const header = [{ key: 'Accept', value: 'application/json' }];
     const request = { method, header, url: url('{{base_url}}', path, query) };
 
@@ -62,6 +62,11 @@ function api(name, method, path, { body, form, auth, test, pre, description, que
 
     if (form) {
         request.body = { mode: 'urlencoded', urlencoded: Object.entries(form).map(([key, value]) => ({ key, value })) };
+    }
+
+    // multipart/form-data; src is relative to the repo root (Newman runs with --working-dir).
+    if (files) {
+        request.body = { mode: 'formdata', formdata: Object.entries(files).map(([key, src]) => ({ key, type: 'file', src })) };
     }
 
     return { name, event: events({ pre, test }), request };
@@ -246,6 +251,72 @@ const users = folder('المستخدمون', [
     }),
 ]);
 
+const settings = folder('الإعدادات', [
+    api('الإعدادات التشغيلية اللازمة للدورين', 'GET', '/api/v1/settings/public', {
+        description: 'للمدير والموظف: الأجرة الافتراضية والمدد والصوت واسم المكتب، دون الحصة.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('no office share', () => pm.expect(pm.response.json().data).to.not.have.property('default_office_share'));
+        },
+    }),
+
+    api('كل الإعدادات (§4.7)', 'GET', '/api/v1/settings', {
+        auth: bearer('admin_token'),
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('amounts are integers', () => pm.expect(Number.isInteger(pm.response.json().data.default_fee)).to.equal(true));
+        },
+    }),
+
+    api('تعديل الإعدادات', 'PUT', '/api/v1/settings', {
+        auth: bearer('admin_token'),
+        description: 'كل حقل اختياري؛ يُغيَّر ما يُرسل فقط ويُسجَّل. يسري على الطلبات الجديدة فقط.',
+        body: { office_name: 'مكتب التوصيل', office_phone: '0112345678', max_open_orders_per_captain: 2, work_day_start: '06:00', waiting_alert_minutes: 10 },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('saved', () => pm.expect(pm.response.json().data.office_name).to.equal('مكتب التوصيل'));
+        },
+    }),
+
+    api('رفع شعار المكتب', 'POST', '/api/v1/settings/logo', {
+        auth: bearer('admin_token'),
+        description: 'PNG أو JPG حتى 2MB. في Postman اختر الملف من حقل logo (المثال: docs/postman/fixtures/logo.png).',
+        files: { logo: 'docs/postman/fixtures/logo.png' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('has a logo url', () => pm.expect(pm.response.json().data.office_logo_url).to.be.a('string'));
+        },
+    }),
+
+    api('أسباب الإلغاء', 'GET', '/api/v1/cancel-reasons', {
+        description: 'الفعّالة فقط افتراضيًا (قائمة الاختيار). active_only=false للمدير يعرض المعطّلة أيضًا.',
+        query: [{ key: 'active_only', value: 'true' }],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('active only', () => pm.response.json().data.forEach((reason) => pm.expect(reason.is_active).to.equal(true)));
+        },
+    }),
+
+    api('إضافة سبب إلغاء', 'POST', '/api/v1/cancel-reasons', {
+        auth: bearer('admin_token'),
+        body: { text: 'العنوان غير واضح {{$timestamp}}' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.environment.set('cancel_reason_id', pm.response.json().data.id);
+        },
+    }),
+
+    api('تعديل سبب إلغاء أو تفعيله/تعطيله', 'PUT', '/api/v1/cancel-reasons/{{cancel_reason_id}}', {
+        auth: bearer('admin_token'),
+        description: 'لا حذف: is_active=false يخفيه من قائمة الاختيار ويبقيه على الطلبات القديمة.',
+        body: { text: 'العنوان غير واضح {{$timestamp}}', is_active: false },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('inactive', () => pm.expect(pm.response.json().data.is_active).to.equal(false));
+        },
+    }),
+]);
+
 // ─────────────────────────────── acceptance scenarios ───────────────────────────────
 // Run in order with the Collection Runner / Newman. Each one grows as its
 // endpoints are built (orders, captains, accounting...).
@@ -275,7 +346,21 @@ const scenarios = folder('سيناريوهات القبول', [
             auth: bearer('staff_token'),
             test: expectError(403, 'FORBIDDEN'),
         }),
-    ], 'بتوكن الموظف كل إجراءات المدير 403 FORBIDDEN. تُضاف الإلغاء وتعديل الحصة والمحاسبة والتقارير والإعدادات مع مهامها.'),
+        api('الموظف: تعديل الإعدادات مرفوض', 'PUT', '/api/v1/settings', {
+            auth: bearer('staff_token'),
+            body: { default_fee: 1 },
+            test: expectError(403, 'FORBIDDEN'),
+        }),
+        api('الموظف: إضافة سبب إلغاء مرفوضة', 'POST', '/api/v1/cancel-reasons', {
+            auth: bearer('staff_token'),
+            body: { text: 'سبب من الموظف' },
+            test: expectError(403, 'FORBIDDEN'),
+        }),
+        api('الموظف: يقرأ الإعدادات التشغيلية', 'GET', '/api/v1/settings/public', {
+            auth: bearer('staff_token'),
+            test: expectStatus(200),
+        }),
+    ], 'بتوكن الموظف كل إجراءات المدير 403 FORBIDDEN. تُضاف الإلغاء وتعديل الحصة والمحاسبة والتقارير مع مهامها.'),
 ], 'تُشغَّل بالترتيب. السيناريوهات 1 و2 و4 و5 تُضاف حين تُبنى الطلبات والكباتن والمحاسبة.');
 
 // ─────────────────────────────── write ───────────────────────────────
@@ -289,11 +374,11 @@ const collection = {
     },
     auth: bearer('token'),
     event: events({ test: collectionTest }),
-    item: [system, auth, users, scenarios],
+    item: [system, auth, users, settings, scenarios],
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
-const saved = ['me_id', 'user_id'];
+const saved = ['me_id', 'user_id', 'cancel_reason_id'];
 
 function environment(id, name, baseUrl) {
     return {

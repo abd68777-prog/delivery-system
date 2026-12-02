@@ -4,10 +4,15 @@ namespace App\Services;
 
 use App\Enums\ActivityEvent;
 use App\Enums\EntityType;
+use App\Models\ActivityLog;
 use App\Models\Setting;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Throwable;
 
 /**
  * Typed access to the operational settings (SRS §4.7).
@@ -20,6 +25,10 @@ use Illuminate\Support\Facades\DB;
 class SettingsService
 {
     private const CACHE_KEY = 'settings';
+
+    private const LOGO_DISK = 'public';
+
+    private const LOGO_DIRECTORY = 'logo';
 
     public function __construct(private readonly ActivityLogger $logger) {}
 
@@ -136,6 +145,48 @@ class SettingsService
 
             return $after;
         });
+    }
+
+    /**
+     * Store a new office logo on the public disk and save its path (logged
+     * like any other setting). Old logo files are kept, so an old log entry
+     * still points to a file.
+     */
+    public function replaceLogo(UploadedFile $logo): void
+    {
+        $path = $logo->store(self::LOGO_DIRECTORY, self::LOGO_DISK);
+
+        if ($path === false) {
+            throw new RuntimeException('The office logo could not be stored.');
+        }
+
+        try {
+            $this->update(['office_logo_path' => $path]);
+        } catch (Throwable $e) {
+            Storage::disk(self::LOGO_DISK)->delete($path);
+
+            throw $e;
+        }
+    }
+
+    public function officeLogoUrl(): ?string
+    {
+        $path = $this->officeLogoPath();
+
+        return $path === null ? null : Storage::disk(self::LOGO_DISK)->url($path);
+    }
+
+    /**
+     * The last logged change to the settings: who made it, and when. Null
+     * while the settings still hold their seeded values.
+     */
+    public function lastChange(): ?ActivityLog
+    {
+        return ActivityLog::query()
+            ->with('user')
+            ->where('entity_type', EntityType::Settings)
+            ->latest('id')
+            ->first();
     }
 
     public function flush(): void

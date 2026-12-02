@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\Api\V1\CancelReasonController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,5 +19,14 @@ Route::prefix('v1')->group(function () {
         Route::put('users/{user}', [UserController::class, 'update'])->name('users.update');
         Route::post('users/{user}/deactivate', [UserController::class, 'deactivate'])->name('users.deactivate');
         Route::post('users/{user}/activate', [UserController::class, 'activate'])->name('users.activate');
+
+        Route::get('settings', [SettingsController::class, 'show'])->name('settings.show');
+        Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
+        Route::post('settings/logo', [SettingsController::class, 'uploadLogo'])->name('settings.logo');
+        Route::get('settings/public', [SettingsController::class, 'public'])->name('settings.public');
+
+        Route::get('cancel-reasons', [CancelReasonController::class, 'index'])->name('cancel-reasons.index');
+        Route::post('cancel-reasons', [CancelReasonController::class, 'store'])->name('cancel-reasons.store');
+        Route::put('cancel-reasons/{reason}', [CancelReasonController::class, 'update'])->name('cancel-reasons.update');
     });
 });
