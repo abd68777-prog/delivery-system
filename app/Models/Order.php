@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\DeliveryMethod;
 use App\Enums\OrderStatus;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -30,7 +31,7 @@ use Illuminate\Support\Carbon;
  * @property bool $share_modified
  * @property int|null $captain_id
  * @property OrderStatus $status
- * @property string $delivery_method
+ * @property DeliveryMethod $delivery_method
  * @property Carbon|null $assigned_at
  * @property int|null $cancel_reason_id
  * @property string|null $cancel_note
@@ -55,6 +56,31 @@ class Order extends Model
     }
 
     /**
+     * @return BelongsTo<CancelReason, $this>
+     */
+    public function cancelReason(): BelongsTo
+    {
+        return $this->belongsTo(CancelReason::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Counted in a received captain payment: fee and share are frozen and it
+     * cannot be reopened (SRS §4.5).
+     */
+    public function isLocked(): bool
+    {
+        return $this->locked_by_payment_id !== null;
+    }
+
+    /**
      * @return BelongsTo<Customer, $this>
      */
     public function customer(): BelongsTo
@@ -69,6 +95,7 @@ class Order extends Model
     {
         return [
             'status' => OrderStatus::class,
+            'delivery_method' => DeliveryMethod::class,
             'fee' => 'integer',
             'office_share' => 'integer',
             'fee_modified' => 'boolean',

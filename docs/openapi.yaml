@@ -703,7 +703,11 @@ paths:
       tags: [الطلبات]
       summary: إنشاء طلب
       description: |
-        §2.2. الرقم يولّده الخادم وحده تسلسليًا ولا يعود للصفر.
+        §2.2. للدورين (`orders.manage`). الرقم يولّده الخادم وحده تسلسليًا ولا يعود للصفر، فريد مع إنشاء متوازٍ،
+        والطلب المرفوض لا يستهلك رقمًا (لا فجوات).
+        العنوان يجب أن يكون عنوانًا ظاهرًا لهذا الزبون، ويصعد لأعلى عناوينه (`last_used_at`).
+        طريقة التسليم الافتراضية: `print` بلا كابتن أو لكابتن متاح، و`whatsapp` لكابتن مشغول؛ ويغيّرها الموظف.
+        حصة المكتب الافتراضية أكبر من الأجرة = 409 `SHARE_GREATER_THAN_FEE`.
         الأجرة وحصة المكتب تُثبَّتان على الطلب لحظة إنشائه، ويُحفظ نسخة من اسم الزبون ونص العنوان.
         - بلا `captain_id`: الحالة `NEW` (قائمة الانتظار).
         - مع `captain_id`: يمر بالإسناد الذري نفسه (انظر `/orders/{order}/assign`)؛ إن رُفض الإسناد
@@ -736,6 +740,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
         '409': { $ref: '#/components/responses/AssignmentConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -1780,6 +1785,9 @@ components:
                   current_orders: [{ number: 1023, address_text: 'حي الميدان، شارع ...' }]
             absent:
               value: { message: الكابتن مسجّل غائبًا اليوم، اختر غيره, code: CAPTAIN_ABSENT }
+            share:
+              summary: عند الإنشاء فقط
+              value: { message: حصة المكتب أكبر من الأجرة., code: SHARE_GREATER_THAN_FEE, context: { fee: 50, office_share: 100 } }
             inactive:
               value: { message: الكابتن موقوف، اختر غيره, code: CAPTAIN_INACTIVE }
             state:
@@ -2138,7 +2146,7 @@ components:
             address_id: { type: integer }
             office_share:
               $ref: '#/components/schemas/Money'
-              description: يُرسل للمدير؛ عرضه للموظف قرار مفتوح (مهمة Notion رقم 25)
+              description: يُرسل لمن يملك `accounting.manage` (المدير) فقط ويُحذف للموظف؛ عرضه للموظف قرار مفتوح (مهمة Notion رقم 25)
             is_locked: { type: boolean, description: محسوب في دفعة مقبوضة }
             locked_by_payment_id: { type: [integer, 'null'] }
             cancel_reason: { oneOf: [{ $ref: '#/components/schemas/CancelReason' }, { type: 'null' }] }
@@ -2149,6 +2157,7 @@ components:
               items: { $ref: '#/components/schemas/StatusHistoryItem' }
             prints:
               type: array
+              description: فارغة حتى مهمة الفاتورة
               items: { $ref: '#/components/schemas/InvoicePrint' }
             actions: { $ref: '#/components/schemas/OrderActions' }
             updated_at: { $ref: '#/components/schemas/DateTime' }

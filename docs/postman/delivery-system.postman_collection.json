@@ -1439,9 +1439,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "const data = pm.response.json().data;",
-                  "pm.test('no absent or inactive', () => data.forEach((c) => pm.expect(c.status).to.be.oneOf(['available', 'busy', 'full'])));",
-                  "pm.test('available numbered 1, 2, 3...', () => data.filter((c) => c.status === 'available').forEach((c, i) => pm.expect(c.queue_position).to.equal(i + 1)));"
+                  "const captains = pm.response.json().data;",
+                  "pm.test('no absent or inactive', () => captains.forEach((c) => pm.expect(c.status).to.be.oneOf(['available', 'busy', 'full'])));",
+                  "pm.test('available numbered 1, 2, 3...', () => captains.filter((c) => c.status === 'available').forEach((c, i) => pm.expect(c.queue_position).to.equal(i + 1)));"
                 ]
               }
             }
@@ -1816,6 +1816,125 @@
                   "type": "string"
                 }
               ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "الطلبات",
+      "description": "إنشاء الطلب للدورين. العنوان من عناوين الزبون الظاهرة ({{address_id}} من فولدر الزبائن).",
+      "item": [
+        {
+          "name": "إضافة عنوان للزبون",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('order_address_id', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/customers/{{customer_id}}/addresses",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "{{customer_id}}",
+                "addresses"
+              ]
+            },
+            "description": "عنوان ظاهر للطلب (عنوان فولدر الزبائن أُخفي هناك).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"شغل\",\n  \"text\": \"الشعلان، بناية 2، طابق 1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "إنشاء طلب",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('order_client_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const order = pm.response.json().data;",
+                  "pm.test('waiting', () => pm.expect(order.status).to.equal('NEW'));",
+                  "pm.test('server number', () => pm.expect(order.number).to.be.a('number'));",
+                  "pm.environment.set('order_id', order.id);",
+                  "pm.environment.set('order_updated_at', order.updated_at);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ]
+            },
+            "description": "client_uuid يُولَّد مرة لكل نموذج: إعادة الإرسال به تعيد الطلب نفسه بـ 200. بلا captain_id يدخل قائمة الانتظار.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_uuid\": \"{{order_client_uuid}}\",\n  \"customer_id\": \"{{customer_id}}\",\n  \"address_id\": \"{{order_address_id}}\",\n  \"body\": \"- 2 كيلو بندورة\\n- ربطة خبز\",\n  \"notes\": \"الباب الخلفي\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }
@@ -2577,6 +2696,224 @@
                       "type": "string"
                     }
                   ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "إعادة المحاولة بنفس client_uuid",
+          "description": "انقطاع الشبكة أو ضغطة مزدوجة: الطلب لا يتكرر.",
+          "item": [
+            {
+              "name": "إنشاء زبون للطلب",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('customer_mobile', '0944' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('order_customer_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"زبون إعادة المحاولة\",\n  \"mobile\": \"{{customer_mobile}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "عنوان للطلب",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('order_address_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers/{{order_customer_id}}/addresses",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers",
+                    "{{order_customer_id}}",
+                    "addresses"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"الشعلان، بناية 2\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "الطلب الأول",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('order_client_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('order_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{order_client_uuid}}\",\n  \"customer_id\": \"{{order_customer_id}}\",\n  \"address_id\": \"{{order_address_id}}\",\n  \"body\": \"طلب\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إعادة الإرسال بنفس client_uuid",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200 (not created again)', () => pm.response.to.have.status(200));",
+                      "pm.test('the same order', () => pm.expect(pm.response.json().data.id).to.equal(pm.environment.get('order_id')));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{order_client_uuid}}\",\n  \"customer_id\": \"{{order_customer_id}}\",\n  \"address_id\": \"{{order_address_id}}\",\n  \"body\": \"طلب\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
                 }
               }
             }

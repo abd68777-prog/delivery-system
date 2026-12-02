@@ -406,9 +406,9 @@ const captains = folder('الكباتن', [
         description: 'المتاحون بالدور (queue_position)، ثم المشغولون، ثم الممتلئون مقفلين. بلا الغائبين والموقوفين.',
         test() {
             pm.test('status 200', () => pm.response.to.have.status(200));
-            const data = pm.response.json().data;
-            pm.test('no absent or inactive', () => data.forEach((c) => pm.expect(c.status).to.be.oneOf(['available', 'busy', 'full'])));
-            pm.test('available numbered 1, 2, 3...', () => data.filter((c) => c.status === 'available').forEach((c, i) => pm.expect(c.queue_position).to.equal(i + 1)));
+            const captains = pm.response.json().data;
+            pm.test('no absent or inactive', () => captains.forEach((c) => pm.expect(c.status).to.be.oneOf(['available', 'busy', 'full'])));
+            pm.test('available numbered 1, 2, 3...', () => captains.filter((c) => c.status === 'available').forEach((c, i) => pm.expect(c.queue_position).to.equal(i + 1)));
         },
     }),
 
@@ -478,6 +478,39 @@ const captains = folder('الكباتن', [
         },
     }),
 ], 'القراءة للدورين، والإضافة والتعديل والإيقاف للمدير. لا حذف.');
+
+const orders = folder('الطلبات', [
+    api('إضافة عنوان للزبون', 'POST', '/api/v1/customers/{{customer_id}}/addresses', {
+        description: 'عنوان ظاهر للطلب (عنوان فولدر الزبائن أُخفي هناك).',
+        body: { label: 'شغل', text: 'الشعلان، بناية 2، طابق 1' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.environment.set('order_address_id', pm.response.json().data.id);
+        },
+    }),
+
+    api('إنشاء طلب', 'POST', '/api/v1/orders', {
+        description: 'client_uuid يُولَّد مرة لكل نموذج: إعادة الإرسال به تعيد الطلب نفسه بـ 200. بلا captain_id يدخل قائمة الانتظار.',
+        pre() {
+            pm.environment.set('order_client_uuid', pm.variables.replaceIn('{{$guid}}'));
+        },
+        body: {
+            client_uuid: '{{order_client_uuid}}',
+            customer_id: '{{customer_id}}',
+            address_id: '{{order_address_id}}',
+            body: '- 2 كيلو بندورة\n- ربطة خبز',
+            notes: 'الباب الخلفي',
+        },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            const order = pm.response.json().data;
+            pm.test('waiting', () => pm.expect(order.status).to.equal('NEW'));
+            pm.test('server number', () => pm.expect(order.number).to.be.a('number'));
+            pm.environment.set('order_id', order.id);
+            pm.environment.set('order_updated_at', order.updated_at);
+        },
+    }),
+], 'إنشاء الطلب للدورين. العنوان من عناوين الزبون الظاهرة ({{address_id}} من فولدر الزبائن).');
 
 const activityLogs = folder('سجل العمليات', [
     api('سجل العمليات (قراءة فقط)', 'GET', '/api/v1/activity-logs', {
@@ -555,6 +588,42 @@ const scenarios = folder('سيناريوهات القبول', [
             test: expectStatus(200),
         }),
     ], 'بتوكن الموظف كل إجراءات المدير 403 FORBIDDEN. تُضاف الإلغاء وتعديل الحصة والمحاسبة والتقارير مع مهامها.'),
+    folder('إعادة المحاولة بنفس client_uuid', [
+        api('إنشاء زبون للطلب', 'POST', '/api/v1/customers', {
+            pre() {
+                pm.environment.set('customer_mobile', '0944' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));
+            },
+            body: { name: 'زبون إعادة المحاولة', mobile: '{{customer_mobile}}' },
+            test() {
+                pm.test('status 201', () => pm.response.to.have.status(201));
+                pm.environment.set('order_customer_id', pm.response.json().data.id);
+            },
+        }),
+        api('عنوان للطلب', 'POST', '/api/v1/customers/{{order_customer_id}}/addresses', {
+            body: { text: 'الشعلان، بناية 2' },
+            test() {
+                pm.test('status 201', () => pm.response.to.have.status(201));
+                pm.environment.set('order_address_id', pm.response.json().data.id);
+            },
+        }),
+        api('الطلب الأول', 'POST', '/api/v1/orders', {
+            pre() {
+                pm.environment.set('order_client_uuid', pm.variables.replaceIn('{{$guid}}'));
+            },
+            body: { client_uuid: '{{order_client_uuid}}', customer_id: '{{order_customer_id}}', address_id: '{{order_address_id}}', body: 'طلب' },
+            test() {
+                pm.test('status 201', () => pm.response.to.have.status(201));
+                pm.environment.set('order_id', pm.response.json().data.id);
+            },
+        }),
+        api('إعادة الإرسال بنفس client_uuid', 'POST', '/api/v1/orders', {
+            body: { client_uuid: '{{order_client_uuid}}', customer_id: '{{order_customer_id}}', address_id: '{{order_address_id}}', body: 'طلب' },
+            test() {
+                pm.test('status 200 (not created again)', () => pm.response.to.have.status(200));
+                pm.test('the same order', () => pm.expect(pm.response.json().data.id).to.equal(pm.environment.get('order_id')));
+            },
+        }),
+    ], 'انقطاع الشبكة أو ضغطة مزدوجة: الطلب لا يتكرر.'),
 ], 'تُشغَّل بالترتيب. السيناريوهات 1 و2 و4 و5 تُضاف حين تُبنى الطلبات والكباتن والمحاسبة.');
 
 // ─────────────────────────────── write ───────────────────────────────
@@ -568,11 +637,11 @@ const collection = {
     },
     auth: bearer('token'),
     event: events({ test: collectionTest }),
-    item: [system, auth, users, settings, customers, captains, activityLogs, scenarios],
+    item: [system, auth, users, settings, customers, captains, orders, activityLogs, scenarios],
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
-const saved = ['me_id', 'user_id', 'cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile'];
+const saved = ['me_id', 'user_id', 'cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_updated_at', 'order_customer_id', 'order_address_id'];
 
 function environment(id, name, baseUrl) {
     return {

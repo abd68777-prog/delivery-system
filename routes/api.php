@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\CaptainController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
@@ -56,6 +57,9 @@ Route::prefix('v1')->group(function () {
         Route::post('captains/{captain}/activate', [CaptainController::class, 'activate'])->name('captains.activate');
         Route::post('captains/{captain}/absent', [AbsenceController::class, 'absent'])->name('captains.absent');
         Route::post('captains/{captain}/present', [AbsenceController::class, 'present'])->name('captains.present');
+
+        // Orders: status changes only through OrderStateMachine.
+        Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');
