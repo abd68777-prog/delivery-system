@@ -1823,7 +1823,7 @@
     },
     {
       "name": "الطلبات",
-      "description": "إنشاء الطلب والإسناد والتبديل والسحب للدورين. العنوان من عناوين الزبون الظاهرة.",
+      "description": "إنشاء الطلب والإسناد والتبديل والسحب وتم التوصيل للدورين. العنوان من عناوين الزبون الظاهرة.",
       "item": [
         {
           "name": "إضافة عنوان للزبون",
@@ -2141,6 +2141,106 @@
                 "orders",
                 "{{order_id}}",
                 "unassign"
+              ]
+            }
+          }
+        },
+        {
+          "name": "إسناد كابتن لطلب في قائمة الانتظار (NEW → CAPTAIN_WITH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/assign",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "assign"
+              ]
+            },
+            "description": "إسناد ثانٍ تمهيدًا لتم التوصيل.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"captain_id\": \"{{captain2_id}}\",\n  \"confirm_busy\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "تم التوصيل (CAPTAIN_WITH → DELIVERED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const delivered = pm.response.json().data;",
+                  "pm.test('delivered', () => pm.expect(delivered.status).to.equal('DELIVERED'));",
+                  "pm.test('closed now', () => pm.expect(delivered.closed_at).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/deliver",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "deliver"
+              ]
+            },
+            "description": "للدورين. closed_at من ساعة الخادم، والكابتن يتحرّر إن لم يبقَ معه طلب.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
               ]
             }
           }

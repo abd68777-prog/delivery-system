@@ -63,6 +63,16 @@ class OrderController extends Controller
         return new OrderDetailResource($this->forDetail($this->orders->unassign($order, $request->user())));
     }
 
+    /**
+     * Transition 06: delivered, the order is closed.
+     */
+    public function deliver(Request $request, Order $order): OrderDetailResource
+    {
+        Gate::authorize(Permission::OrdersDeliver->value);
+
+        return new OrderDetailResource($this->forDetail($this->orders->deliver($order, $request->user())));
+    }
+
     private function forDetail(Order $order): Order
     {
         return Order::query()->with(['captain', 'cancelReason', 'createdBy'])->findOrFail($order->id);

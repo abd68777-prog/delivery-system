@@ -946,7 +946,10 @@ paths:
     post:
       tags: [الطلبات]
       summary: تم التوصيل (CAPTAIN_WITH → DELIVERED)
-      description: الانتقال 06. يُسجّله الموظف حين يعود الكابتن أو يتصل ويؤكد. تدخل حصة المكتب في رصيد الكابتن.
+      description: |
+        الانتقال 06، للدورين. يُسجّله الموظف حين يعود الكابتن أو يتصل ويؤكد. `closed_at` من ساعة الخادم،
+        فتدخل حصة المكتب في رصيد الكابتن. يتحرّر الكابتن (آخر الدور) إن لم يبقَ معه طلب مفتوح.
+        طلب ليس «مع الكابتن» = `INVALID_TRANSITION`. يُسجَّل (delivered).
       operationId: deliverOrder
       responses:
         '200':
@@ -957,6 +960,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OrderStateConflict' }
 
   /orders/{order}/cancel:

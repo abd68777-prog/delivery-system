@@ -548,7 +548,26 @@ const orders = folder('الطلبات', [
             pm.test('waiting again', () => pm.expect(pm.response.json().data.status).to.equal('NEW'));
         },
     }),
-], 'إنشاء الطلب والإسناد والتبديل والسحب للدورين. العنوان من عناوين الزبون الظاهرة.');
+
+    api('إسناد كابتن لطلب في قائمة الانتظار (NEW → CAPTAIN_WITH)', 'POST', '/api/v1/orders/{{order_id}}/assign', {
+        description: 'إسناد ثانٍ تمهيدًا لتم التوصيل.',
+        body: { captain_id: '{{captain2_id}}', confirm_busy: true },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+        },
+    }),
+
+    api('تم التوصيل (CAPTAIN_WITH → DELIVERED)', 'POST', '/api/v1/orders/{{order_id}}/deliver', {
+        auth: bearer('staff_token'),
+        description: 'للدورين. closed_at من ساعة الخادم، والكابتن يتحرّر إن لم يبقَ معه طلب.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const delivered = pm.response.json().data;
+            pm.test('delivered', () => pm.expect(delivered.status).to.equal('DELIVERED'));
+            pm.test('closed now', () => pm.expect(delivered.closed_at).to.be.a('string'));
+        },
+    }),
+], 'إنشاء الطلب والإسناد والتبديل والسحب وتم التوصيل للدورين. العنوان من عناوين الزبون الظاهرة.');
 
 const activityLogs = folder('سجل العمليات', [
     api('سجل العمليات (قراءة فقط)', 'GET', '/api/v1/activity-logs', {

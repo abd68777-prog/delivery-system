@@ -165,6 +165,24 @@ class OrderService
     }
 
     /**
+     * Transition 06: the captain delivered. closed_at comes from the server
+     * clock, so the office share now counts in the captain's balance, and the
+     * captain is freed (end of the queue) when this was their last open order.
+     */
+    public function deliver(Order $order, User $by): Order
+    {
+        return DB::transaction(function () use ($order, $by) {
+            $locked = $this->lockOrder($order, OrderTransition::Deliver, $by);
+
+            if ($locked->captain_id !== null) {
+                Captain::query()->whereKey($locked->captain_id)->lockForUpdate()->first();
+            }
+
+            return $this->machine->apply($locked, OrderTransition::Deliver, $by);
+        }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
      * Lock the order and refuse a transition its current status does not
      * allow before any captain is checked.
      */
