@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\CancelReasonController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeController;
@@ -28,5 +29,8 @@ Route::prefix('v1')->group(function () {
         Route::get('cancel-reasons', [CancelReasonController::class, 'index'])->name('cancel-reasons.index');
         Route::post('cancel-reasons', [CancelReasonController::class, 'store'])->name('cancel-reasons.store');
         Route::put('cancel-reasons/{reason}', [CancelReasonController::class, 'update'])->name('cancel-reasons.update');
+
+        // Read only: no endpoint changes or deletes a log line.
+        Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');
     });
 });

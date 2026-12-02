@@ -1530,7 +1530,10 @@ paths:
     get:
       tags: [سجل العمليات]
       summary: سجل العمليات (قراءة فقط)
-      description: إضافة فقط؛ لا يملك أحد تعديله أو الحذف منه، ولا المدير.
+      description: |
+        إضافة فقط؛ لا يملك أحد تعديله أو الحذف منه، ولا المدير (لا endpoint لذلك).
+        الأحدث أولًا. الفلاتر تُجمع (AND)، و`from`/`to` أيام عمل تبدأ 06:00.
+        كل سطر: الحدث والمنفّذ (`user`، null لعمليات النظام) والوقت والحقول المتغيّرة قبل/بعد.
       operationId: listActivityLogs
       x-roles: [admin]
       parameters:
@@ -1546,12 +1549,8 @@ paths:
         - name: event
           in: query
           schema: { $ref: '#/components/schemas/ActivityEvent' }
-        - name: from
-          in: query
-          schema: { type: string, format: date }
-        - name: to
-          in: query
-          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
       responses:
@@ -1567,6 +1566,7 @@ paths:
                     items: { $ref: '#/components/schemas/ActivityLog' }
                   meta: { $ref: '#/components/schemas/PaginationMeta' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
 # ═════════════════════════════════════════════════════════════════════
 components:
@@ -1732,6 +1732,7 @@ components:
     DateTime:
       type: string
       format: date-time
+      description: ISO-8601 بتوقيت المكتب (Asia/Damascus) مع الإزاحة، من ساعة الخادم
       example: '2026-11-30T14:30:00+03:00'
     PaginationMeta:
       type: object
@@ -2319,12 +2320,14 @@ components:
       properties:
         id: { type: integer }
         entity_type: { $ref: '#/components/schemas/EntityType' }
-        entity_id: { type: integer }
+        entity_id: { type: [integer, 'null'], description: null لتغييرات الإعدادات }
         order_number: { type: [integer, 'null'] }
         event: { $ref: '#/components/schemas/ActivityEvent' }
         before: { type: [object, 'null'], additionalProperties: true, description: الحقول المتغيّرة قبل }
         after: { type: [object, 'null'], additionalProperties: true, description: الحقول المتغيّرة بعد }
-        user: { oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }] }
+        user:
+          description: من نفّذ العملية؛ null لعمليات النظام
+          oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }]
         created_at: { $ref: '#/components/schemas/DateTime' }
 
 # ═════════════════════════════════════════════════════════════════════

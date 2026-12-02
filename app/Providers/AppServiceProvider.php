@@ -8,10 +8,12 @@ use App\Enums\Permission;
 use App\Models\CancelReason;
 use App\Models\Setting;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -33,6 +35,12 @@ class AppServiceProvider extends ServiceProvider
     {
         // The "clerk" guard: Bearer token from Clerk, verified on every request.
         Auth::viaRequest('clerk', fn ($request) => $this->app->make(ClerkUserResolver::class)($request));
+
+        // Every date in a JSON response is ISO-8601 in the office time zone with
+        // its offset ("2026-11-30T14:30:00+03:00"), like X-Server-Time, never UTC "Z".
+        Date::serializeUsing(fn (CarbonInterface $date) => $date->copy()
+            ->setTimezone((string) config('app.timezone'))
+            ->toIso8601String());
 
         // Sign-in, lockout after failed attempts and sessions are handled by Clerk.
         // The API itself is rate limited per IP; the office shares one IP, so

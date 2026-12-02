@@ -36,7 +36,7 @@ function events({ pre, test } = {}) {
 
 function url(base, path, query = []) {
     const segments = path.replace(/^\//, '').split('/');
-    const raw = `${base}/${segments.join('/')}` + (query.length ? '?' + query.map((q) => `${q.key}=${q.value}`).join('&') : '');
+    const raw = `${base}/${segments.join('/')}` + (query.some((q) => !q.disabled) ? '?' + query.filter((q) => !q.disabled).map((q) => `${q.key}=${q.value}`).join('&') : '');
 
     return { raw, host: [base], path: segments, ...(query.length ? { query } : {}) };
 }
@@ -317,6 +317,29 @@ const settings = folder('الإعدادات', [
     }),
 ]);
 
+const activityLogs = folder('سجل العمليات', [
+    api('سجل العمليات (قراءة فقط)', 'GET', '/api/v1/activity-logs', {
+        auth: bearer('admin_token'),
+        description: 'للمدير وحده، الأحدث أولًا. الفلاتر: order_number، user_id، entity_type، event، from/to (أيام عمل تبدأ 06:00). غير المفعّلة هنا معطّلة؛ فعّلها من Params.',
+        query: [
+            { key: 'from', value: '2026-12-01', disabled: true },
+            { key: 'to', value: '2026-12-31', disabled: true },
+            { key: 'order_number', value: '1042', disabled: true },
+            { key: 'user_id', value: '{{user_id}}', disabled: true },
+            { key: 'entity_type', value: 'user', disabled: true },
+            { key: 'event', value: 'deactivated', disabled: true },
+            { key: 'page', value: '1' },
+            { key: 'per_page', value: '25' },
+        ],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const body = pm.response.json();
+            pm.test('paginated', () => pm.expect(body.meta).to.include.keys('current_page', 'per_page', 'total', 'last_page'));
+            pm.test('times have the office offset', () => body.data.forEach((line) => pm.expect(line.created_at).to.match(/[+-]\d{2}:\d{2}$/)));
+        },
+    }),
+]);
+
 // ─────────────────────────────── acceptance scenarios ───────────────────────────────
 // Run in order with the Collection Runner / Newman. Each one grows as its
 // endpoints are built (orders, captains, accounting...).
@@ -356,6 +379,10 @@ const scenarios = folder('سيناريوهات القبول', [
             body: { text: 'سبب من الموظف' },
             test: expectError(403, 'FORBIDDEN'),
         }),
+        api('الموظف: سجل العمليات مرفوض', 'GET', '/api/v1/activity-logs', {
+            auth: bearer('staff_token'),
+            test: expectError(403, 'FORBIDDEN'),
+        }),
         api('الموظف: يقرأ الإعدادات التشغيلية', 'GET', '/api/v1/settings/public', {
             auth: bearer('staff_token'),
             test: expectStatus(200),
@@ -374,7 +401,7 @@ const collection = {
     },
     auth: bearer('token'),
     event: events({ test: collectionTest }),
-    item: [system, auth, users, settings, scenarios],
+    item: [system, auth, users, settings, activityLogs, scenarios],
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
