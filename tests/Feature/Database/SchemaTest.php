@@ -85,6 +85,59 @@ class SchemaTest extends TestCase
         $this->assertTrue($this->hasUniqueIndex('captain_absences', ['captain_id', 'work_day']));
     }
 
+    #[Test]
+    public function orders_are_indexed_for_the_queue_lists_and_customer_profile(): void
+    {
+        $this->assertTrue($this->hasUniqueIndex('orders', ['number']));
+        $this->assertTrue($this->hasIndex('orders', ['status', 'captain_id']));
+        $this->assertTrue($this->hasIndex('orders', ['created_at']));
+        $this->assertTrue($this->hasIndex('orders', ['customer_id']));
+    }
+
+    #[Test]
+    public function orders_keep_a_copy_of_the_customer_and_address(): void
+    {
+        $this->assertTrue(Schema::hasColumns('orders', [
+            'customer_id', 'address_id', 'customer_name', 'customer_mobile', 'address_text',
+            'body', 'notes', 'fee', 'office_share', 'fee_modified', 'share_modified',
+            'captain_id', 'status', 'delivery_method', 'cancel_reason_id', 'cancel_note',
+            'assigned_at', 'closed_at', 'locked_by_payment_id', 'created_by',
+        ]));
+    }
+
+    #[Test]
+    public function amounts_are_unsigned_integers(): void
+    {
+        foreach (['orders' => ['fee', 'office_share'], 'captain_payments' => ['amount']] as $table => $columns) {
+            foreach ($columns as $column) {
+                $type = collect(Schema::getColumns($table))->firstWhere('name', $column)['type'];
+
+                $this->assertSame('int unsigned', $type, "{$table}.{$column} must be an unsigned int");
+            }
+        }
+    }
+
+    #[Test]
+    public function no_table_stores_a_balance(): void
+    {
+        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+            foreach (Schema::getColumnListing($table) as $column) {
+                $this->assertStringNotContainsString('balance', $column, "{$table}.{$column}: the balance is computed, never stored");
+            }
+        }
+    }
+
+    #[Test]
+    public function payments_are_cancelled_not_deleted_and_prints_are_append_only(): void
+    {
+        $this->assertTrue(Schema::hasColumns('captain_payments', [
+            'captain_id', 'amount', 'received_by', 'note', 'is_cancelled', 'cancel_reason', 'cancelled_by', 'cancelled_at',
+        ]));
+        $this->assertTrue(Schema::hasColumns('cancel_reasons', ['text', 'is_active']));
+        $this->assertTrue(Schema::hasColumns('invoice_prints', ['order_id', 'type', 'user_id', 'created_at']));
+        $this->assertFalse(Schema::hasColumn('invoice_prints', 'updated_at'));
+    }
+
     /**
      * @param  list<string>  $columns
      */
