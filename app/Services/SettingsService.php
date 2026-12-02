@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ActivityEvent;
+use App\Enums\EntityType;
+use App\Models\Setting;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Typed access to the operational settings (SRS §4.7).
+ *
+ * All rows are read once and cached; the cache is cleared after a change is
+ * committed. A key missing from the database falls back to
+ * config('settings.defaults'). Changes apply to new orders only, because each
+ * order keeps its own fee and office share.
+ */
+class SettingsService
+{
+    private const CACHE_KEY = 'settings';
+
+    public function __construct(private readonly ActivityLogger $logger) {}
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function all(): array
+    {
+        /** @var array<string, mixed> $stored */
+        $stored = Cache::rememberForever(
+            self::CACHE_KEY,
+            fn () => Setting::query()->pluck('value', 'key')->all(),
+        );
+
+        /** @var array<string, mixed> $defaults */
+        $defaults = config('settings.defaults', []);
+
+        return array_merge($defaults, $stored);
+    }
+
+    public function get(string $key, mixed $default = null): mixed
+    {
+        return $this->all()[$key] ?? $default;
+    }
+
+    public function officeName(): ?string
+    {
+        return $this->nullableString('office_name');
+    }
+
+    public function officePhone(): ?string
+    {
+        return $this->nullableString('office_phone');
+    }
+
+    public function officeLogoPath(): ?string
+    {
+        return $this->nullableString('office_logo_path');
+    }
+
+    /** New Syrian pounds. */
+    public function defaultFee(): int
+    {
+        return (int) $this->get('default_fee', 0);
+    }
+
+    /** New Syrian pounds. */
+    public function defaultOfficeShare(): int
+    {
+        return (int) $this->get('default_office_share', 0);
+    }
+
+    public function maxOpenOrdersPerCaptain(): int
+    {
+        return (int) $this->get('max_open_orders_per_captain', 2);
+    }
+
+    /** "HH:MM" in Asia/Damascus. */
+    public function workDayStart(): string
+    {
+        return (string) $this->get('work_day_start', '06:00');
+    }
+
+    public function invoiceShowOldCurrency(): bool
+    {
+        return (bool) $this->get('invoice_show_old_currency', false);
+    }
+
+    public function alertSoundEnabled(): bool
+    {
+        return (bool) $this->get('alert_sound_enabled', true);
+    }
+
+    public function waitingAlertMinutes(): int
+    {
+        return (int) $this->get('waiting_alert_minutes', 10);
+    }
+
+    public function lateAlertMinutes(): int
+    {
+        return (int) $this->get('late_alert_minutes', 60);
+    }
+
+    /**
+     * Save the given settings. Only keys whose value changed are written and
+     * logged (one activity log entry with before/after of those keys).
+     *
+     * @param  array<string, mixed>  $values  Already validated.
+     * @return array<string, mixed> The keys that changed, with their new values.
+     */
+    public function update(array $values): array
+    {
+        return DB::transaction(function () use ($values) {
+            $current = $this->all();
+            [$before, $after] = ActivityLogger::diff(
+                array_intersect_key($current, $values),
+                $values,
+            );
+
+            if ($after === []) {
+                return [];
+            }
+
+            foreach ($after as $key => $value) {
+                Setting::query()->updateOrCreate(
+                    ['key' => $key],
+                    ['value' => $value, 'updated_by' => Auth::id()],
+                );
+            }
+
+            $this->logger->logFor(EntityType::Settings, null, ActivityEvent::Updated, $before, $after);
+
+            DB::afterCommit(fn () => $this->flush());
+
+            return $after;
+        });
+    }
+
+    public function flush(): void
+    {
+        Cache::forget(self::CACHE_KEY);
+    }
+
+    private function nullableString(string $key): ?string
+    {
+        $value = $this->get($key);
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+}
