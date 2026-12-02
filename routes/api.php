@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\ActivityLogController;
+use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\CancelReasonController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -37,6 +38,11 @@ Route::prefix('v1')->group(function () {
         Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
         Route::get('customers/{customer}', [CustomerController::class, 'show'])->whereNumber('customer')->name('customers.show');
         Route::put('customers/{customer}', [CustomerController::class, 'update'])->whereNumber('customer')->name('customers.update');
+
+        // No delete: hiding keeps the address on old orders.
+        Route::post('customers/{customer}/addresses', [AddressController::class, 'store'])->whereNumber('customer')->name('addresses.store');
+        Route::put('addresses/{address}', [AddressController::class, 'update'])->name('addresses.update');
+        Route::post('addresses/{address}/hide', [AddressController::class, 'hide'])->name('addresses.hide');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

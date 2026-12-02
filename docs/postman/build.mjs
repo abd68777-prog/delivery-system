@@ -358,6 +358,31 @@ const customers = folder('الزبائن', [
         },
     }),
 
+    api('إضافة عنوان للزبون', 'POST', '/api/v1/customers/{{customer_id}}/addresses', {
+        body: { label: 'بيت', text: 'المزة، جانب الجامع الكبير، بناية 4، طابق 3' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.test('visible', () => pm.expect(pm.response.json().data.is_hidden).to.equal(false));
+            pm.environment.set('address_id', pm.response.json().data.id);
+        },
+    }),
+
+    api('تعديل عنوان', 'PUT', '/api/v1/addresses/{{address_id}}', {
+        body: { label: 'بيت', text: 'المزة فيلات، بناية 4، طابق 3' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('edited', () => pm.expect(pm.response.json().data.text).to.include('فيلات'));
+        },
+    }),
+
+    api('إخفاء عنوان', 'POST', '/api/v1/addresses/{{address_id}}/hide', {
+        description: 'يُخفى من الاختيار ولا يُحذف، ويبقى على الطلبات القديمة.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('hidden', () => pm.expect(pm.response.json().data.is_hidden).to.equal(true));
+        },
+    }),
+
     api('تعديل الزبون', 'PUT', '/api/v1/customers/{{customer_id}}', {
         description: 'لا يغيّر الطلبات القديمة ولا فواتيرها (الطلب يحمل نسخة).',
         body: { name: 'أبو أحمد الحلبي', mobile: '{{customer_mobile}}' },
@@ -366,7 +391,7 @@ const customers = folder('الزبائن', [
             pm.test('renamed', () => pm.expect(pm.response.json().data.name).to.equal('أبو أحمد الحلبي'));
         },
     }),
-], 'للدورين. الإضافة تحفظ {{customer_id}} و{{customer_mobile}} للطلبات التالية.');
+], 'للدورين. الإضافة تحفظ {{customer_id}} و{{customer_mobile}} و{{address_id}} للطلبات التالية.');
 
 const activityLogs = folder('سجل العمليات', [
     api('سجل العمليات (قراءة فقط)', 'GET', '/api/v1/activity-logs', {
@@ -456,7 +481,7 @@ const collection = {
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
-const saved = ['me_id', 'user_id', 'cancel_reason_id', 'customer_id', 'customer_mobile'];
+const saved = ['me_id', 'user_id', 'cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id'];
 
 function environment(id, name, baseUrl) {
     return {

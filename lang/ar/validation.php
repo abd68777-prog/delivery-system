@@ -209,8 +209,10 @@ return [
         // Cancellation reasons
         'text' => 'نص السبب',
 
-        // Customers
+        // Customers and addresses
         'mobile' => 'رقم الموبايل',
+        'address_text' => 'العنوان',
+        'label' => 'التسمية',
 
         // Filters
         'q' => 'البحث',

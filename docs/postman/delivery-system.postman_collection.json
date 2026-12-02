@@ -992,7 +992,7 @@
     },
     {
       "name": "الزبائن",
-      "description": "للدورين. الإضافة تحفظ {{customer_id}} و{{customer_mobile}} للطلبات التالية.",
+      "description": "للدورين. الإضافة تحفظ {{customer_id}} و{{customer_mobile}} و{{address_id}} للطلبات التالية.",
       "item": [
         {
           "name": "إضافة زبون",
@@ -1187,6 +1187,144 @@
                 }
               ]
             }
+          }
+        },
+        {
+          "name": "إضافة عنوان للزبون",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('visible', () => pm.expect(pm.response.json().data.is_hidden).to.equal(false));",
+                  "pm.environment.set('address_id', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/customers/{{customer_id}}/addresses",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "{{customer_id}}",
+                "addresses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"بيت\",\n  \"text\": \"المزة، جانب الجامع الكبير، بناية 4، طابق 3\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "تعديل عنوان",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('edited', () => pm.expect(pm.response.json().data.text).to.include('فيلات'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/addresses/{{address_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "addresses",
+                "{{address_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"بيت\",\n  \"text\": \"المزة فيلات، بناية 4، طابق 3\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "إخفاء عنوان",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('hidden', () => pm.expect(pm.response.json().data.is_hidden).to.equal(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/addresses/{{address_id}}/hide",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "addresses",
+                "{{address_id}}",
+                "hide"
+              ]
+            },
+            "description": "يُخفى من الاختيار ولا يُحذف، ويبقى على الطلبات القديمة."
           }
         },
         {

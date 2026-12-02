@@ -348,6 +348,7 @@ paths:
     post:
       tags: [العناوين]
       summary: إضافة عنوان للزبون
+      description: نص حر إجباري وتسمية اختيارية (بيت، عمل...)، وعدد غير محدود. تُسجَّل الإضافة.
       operationId: createAddress
       requestBody:
         required: true
@@ -372,6 +373,7 @@ paths:
     put:
       tags: [العناوين]
       summary: تعديل عنوان
+      description: لا يغيّر الطلبات القديمة (الطلب يحمل نسخة من نص العنوان). يُسجَّل ما تغيّر فقط.
       operationId: updateAddress
       requestBody:
         required: true
@@ -396,7 +398,9 @@ paths:
     post:
       tags: [العناوين]
       summary: إخفاء عنوان
-      description: يُخفى من الاختيار ولا يُحذف من قاعدة البيانات، ويبقى على الطلبات القديمة.
+      description: |
+        يُخفى من الاختيار و`lookup` ولا يُحذف من قاعدة البيانات، ويبقى على الطلبات القديمة
+        وفي ملف الزبون مع `include_hidden_addresses=true`. إخفاء المخفي لا يغيّر شيئًا. لا endpoint حذف.
       operationId: hideAddress
       responses:
         '200':
@@ -1900,7 +1904,9 @@ components:
         label: { type: [string, 'null'], example: بيت }
         text: { type: string, example: 'حي المزة، شارع ...، بناية ...، طابق 3' }
         is_hidden: { type: boolean }
-        last_used_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        last_used_at:
+          description: آخر طلب حُفظ عليه؛ يحدد الترتيب (الأحدث أولًا). null إن لم يُستخدم بعد
+          oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }]
     AddressInput:
       type: object
       required: [text]
