@@ -393,6 +393,63 @@ const customers = folder('الزبائن', [
     }),
 ], 'للدورين. الإضافة تحفظ {{customer_id}} و{{customer_mobile}} و{{address_id}} للطلبات التالية.');
 
+const captains = folder('الكباتن', [
+    api('قائمة الكباتن مع حالتهم', 'GET', '/api/v1/captains', {
+        query: [{ key: 'q', value: '', disabled: true }, { key: 'include_inactive', value: 'true', disabled: true }],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('each has a status', () => pm.response.json().data.forEach((c) => pm.expect(c.status).to.be.oneOf(['available', 'busy', 'full', 'absent', 'inactive'])));
+        },
+    }),
+
+    api('إضافة كابتن', 'POST', '/api/v1/captains', {
+        auth: bearer('admin_token'),
+        description: 'للمدير. الكابتن الجديد حاضر ومتاح مباشرة. رقم مسجّل = 409 CAPTAIN_MOBILE_TAKEN.',
+        pre() {
+            pm.environment.set('captain_mobile', '0933' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));
+        },
+        body: { name: 'أحمد الكابتن', mobile: '{{captain_mobile}}', notes: 'دراجة نارية' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.test('available', () => pm.expect(pm.response.json().data.status).to.equal('available'));
+            pm.environment.set('captain_id', pm.response.json().data.id);
+        },
+    }),
+
+    api('ملف الكابتن', 'GET', '/api/v1/captains/{{captain_id}}', {
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('open orders and absences', () => pm.expect(pm.response.json().data).to.include.keys('open_orders', 'absences'));
+        },
+    }),
+
+    api('تعديل كابتن', 'PUT', '/api/v1/captains/{{captain_id}}', {
+        auth: bearer('admin_token'),
+        body: { name: 'أحمد', mobile: '{{captain_mobile}}', notes: 'سيارة' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('edited', () => pm.expect(pm.response.json().data.notes).to.equal('سيارة'));
+        },
+    }),
+
+    api('إيقاف كابتن', 'POST', '/api/v1/captains/{{captain_id}}/deactivate', {
+        auth: bearer('admin_token'),
+        description: 'فقط إن لم يكن معه طلب مفتوح؛ وإلا 409 CAPTAIN_HAS_OPEN_ORDER.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('inactive', () => pm.expect(pm.response.json().data.status).to.equal('inactive'));
+        },
+    }),
+
+    api('إعادة تفعيل كابتن موقوف', 'POST', '/api/v1/captains/{{captain_id}}/activate', {
+        auth: bearer('admin_token'),
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('active', () => pm.expect(pm.response.json().data.is_active).to.equal(true));
+        },
+    }),
+], 'القراءة للدورين، والإضافة والتعديل والإيقاف للمدير. لا حذف.');
+
 const activityLogs = folder('سجل العمليات', [
     api('سجل العمليات (قراءة فقط)', 'GET', '/api/v1/activity-logs', {
         auth: bearer('admin_token'),
@@ -455,6 +512,11 @@ const scenarios = folder('سيناريوهات القبول', [
             body: { text: 'سبب من الموظف' },
             test: expectError(403, 'FORBIDDEN'),
         }),
+        api('الموظف: إضافة كابتن مرفوضة', 'POST', '/api/v1/captains', {
+            auth: bearer('staff_token'),
+            body: { name: 'كابتن', mobile: '0933000000' },
+            test: expectError(403, 'FORBIDDEN'),
+        }),
         api('الموظف: سجل العمليات مرفوض', 'GET', '/api/v1/activity-logs', {
             auth: bearer('staff_token'),
             test: expectError(403, 'FORBIDDEN'),
@@ -477,11 +539,11 @@ const collection = {
     },
     auth: bearer('token'),
     event: events({ test: collectionTest }),
-    item: [system, auth, users, settings, customers, activityLogs, scenarios],
+    item: [system, auth, users, settings, customers, captains, activityLogs, scenarios],
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
-const saved = ['me_id', 'user_id', 'cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id'];
+const saved = ['me_id', 'user_id', 'cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile'];
 
 function environment(id, name, baseUrl) {
     return {

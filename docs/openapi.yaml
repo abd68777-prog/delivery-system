@@ -418,13 +418,15 @@ paths:
     get:
       tags: [الكباتن]
       summary: قائمة الكباتن مع حالتهم
-      description: عمود `balance` يظهر للمدير فقط ويُحذف من استجابة الموظف.
+      description: |
+        للدورين، الفعّالون بالاسم. الحالة محسوبة لا مخزّنة. `q` جزء من الاسم أو الرقم.
+        عمود `balance` يظهر للمدير فقط ويُحذف من استجابة الموظف (يُربط مع مهمة المحاسبة).
       operationId: listCaptains
       parameters:
         - name: include_inactive
           in: query
           schema: { type: boolean, default: false }
-          description: إظهار الموقوفين (للمدير)
+          description: إظهار الموقوفين (لمن يملك `captains.manage`؛ يُتجاهل للموظف). يأتون بعد الفعّالين
         - name: q
           in: query
           schema: { type: string }
@@ -443,7 +445,7 @@ paths:
     post:
       tags: [الكباتن]
       summary: إضافة كابتن
-      description: الكابتن الجديد يُضاف حاضرًا ومتاحًا مباشرة.
+      description: الكابتن الجديد يُضاف حاضرًا ومتاحًا مباشرة. الموبايل يُوحَّد ويكون فريدًا بين الكباتن (409 `CAPTAIN_MOBILE_TAKEN`). تُسجَّل الإضافة.
       operationId: createCaptain
       x-roles: [admin]
       requestBody:
@@ -461,7 +463,12 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/CaptainWithStatus' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: الرقم مسجّل لكابتن آخر
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { message: 'هذا الرقم مسجّل للكابتن «سامر».', code: CAPTAIN_MOBILE_TAKEN, context: { captain_id: 4 } }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   /captains/selectable:
@@ -491,7 +498,7 @@ paths:
     get:
       tags: [الكباتن]
       summary: ملف الكابتن
-      description: "البيانات، والطلبات المفتوحة، وسجل الغياب. وللمدير: الرصيد (التفاصيل في المحاسبة)."
+      description: "للدورين: البيانات، والطلبات المفتوحة، وسجل الغياب (الأحدث أولًا). وللمدير: الرصيد (يُربط مع مهمة المحاسبة)."
       operationId: getCaptain
       responses:
         '200':
@@ -506,6 +513,7 @@ paths:
     put:
       tags: [الكباتن]
       summary: تعديل كابتن
+      description: رقم كابتن آخر = 409 `CAPTAIN_MOBILE_TAKEN`. يُسجَّل ما تغيّر فقط.
       operationId: updateCaptain
       x-roles: [admin]
       requestBody:
@@ -533,7 +541,9 @@ paths:
     post:
       tags: [الكباتن]
       summary: إيقاف كابتن
-      description: فقط إن لم يكن معه طلب مفتوح. الموقوف يختفي من قوائم الاختيار ويبقى في التقارير والمحاسبة. لا يوجد حذف.
+      description: |
+        فقط إن لم يكن معه طلب مفتوح (CAPTAIN_WITH). الموقوف يختفي من قوائم الاختيار ويبقى في التقارير والمحاسبة.
+        لا يوجد حذف. إيقاف الموقوف لا يغيّر شيئًا. يُسجَّل (deactivated).
       operationId: deactivateCaptain
       x-roles: [admin]
       responses:
@@ -551,7 +561,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-              example: { message: معه طلب مفتوح، أغلقه أو انقله أولًا, code: CAPTAIN_HAS_OPEN_ORDER }
+              example: { message: 'معه طلب مفتوح، أغلقه أو انقله أولًا.', code: CAPTAIN_HAS_OPEN_ORDER, context: { captain_id: 4 } }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /captains/{captain}/activate:
     parameters:
@@ -559,6 +570,7 @@ paths:
     post:
       tags: [الكباتن]
       summary: إعادة تفعيل كابتن موقوف
+      description: يعود ظاهرًا في قوائم الاختيار. يُسجَّل (activated).
       operationId: activateCaptain
       x-roles: [admin]
       responses:
@@ -571,6 +583,7 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/CaptainWithStatus' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /captains/{captain}/absent:
     parameters:
@@ -1794,6 +1807,7 @@ components:
         - CAPTAIN_HAS_OPEN_ORDER
         - CAPTAIN_ALREADY_ABSENT
         - CAPTAIN_NOT_ABSENT
+        - CAPTAIN_MOBILE_TAKEN
         - INVALID_TRANSITION
         - ORDER_FINAL
         - ORDER_LOCKED
@@ -1944,7 +1958,7 @@ components:
             status: { $ref: '#/components/schemas/CaptainStatus' }
             open_orders_count: { type: integer }
             selectable: { type: boolean, description: يمكن اختياره للإسناد الآن }
-            queue_position: { type: [integer, 'null'], description: الترتيب في الدور للمتاحين }
+            queue_position: { type: [integer, 'null'], description: الترتيب في الدور للمتاحين (null حتى مهمة ترتيب الدور) }
             waiting_since: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: منذ آخر تحرّر }
             current_orders:
               type: array
@@ -1956,8 +1970,8 @@ components:
                   number: { type: integer }
                   address_text: { type: string }
                   assigned_at: { $ref: '#/components/schemas/DateTime' }
-                  late_minutes: { type: integer }
-                  is_late: { type: boolean }
+                  late_minutes: { type: integer, description: دقائق منذ الإسناد }
+                  is_late: { type: boolean, description: تجاوز مدة «متأخر» من الإعدادات }
             absence:
               oneOf: [{ $ref: '#/components/schemas/Absence' }, { type: 'null' }]
               description: غياب يوم العمل الحالي إن وُجد

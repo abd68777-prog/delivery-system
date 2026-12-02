@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\CancelReasonController;
+use App\Http\Controllers\Api\V1\CaptainController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeController;
@@ -43,6 +44,14 @@ Route::prefix('v1')->group(function () {
         Route::post('customers/{customer}/addresses', [AddressController::class, 'store'])->whereNumber('customer')->name('addresses.store');
         Route::put('addresses/{address}', [AddressController::class, 'update'])->name('addresses.update');
         Route::post('addresses/{address}/hide', [AddressController::class, 'hide'])->name('addresses.hide');
+
+        // Captains: both roles read, the admin manages. No delete.
+        Route::get('captains', [CaptainController::class, 'index'])->name('captains.index');
+        Route::post('captains', [CaptainController::class, 'store'])->name('captains.store');
+        Route::get('captains/{captain}', [CaptainController::class, 'show'])->whereNumber('captain')->name('captains.show');
+        Route::put('captains/{captain}', [CaptainController::class, 'update'])->whereNumber('captain')->name('captains.update');
+        Route::post('captains/{captain}/deactivate', [CaptainController::class, 'deactivate'])->name('captains.deactivate');
+        Route::post('captains/{captain}/activate', [CaptainController::class, 'activate'])->name('captains.activate');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

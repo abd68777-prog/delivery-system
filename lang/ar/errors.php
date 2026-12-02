@@ -39,6 +39,7 @@ return [
     'CAPTAIN_HAS_OPEN_ORDER' => 'معه طلب مفتوح، أغلقه أو انقله أولًا.',
     'CAPTAIN_ALREADY_ABSENT' => 'الكابتن مسجّل غائبًا اليوم.',
     'CAPTAIN_NOT_ABSENT' => 'الكابتن غير مسجّل غائبًا اليوم.',
+    'CAPTAIN_MOBILE_TAKEN' => 'هذا الرقم مسجّل للكابتن «:name».',
 
     // Orders
     'INVALID_TRANSITION' => 'لا يمكن تنفيذ هذا الإجراء: الطلب بحالة «:status».',

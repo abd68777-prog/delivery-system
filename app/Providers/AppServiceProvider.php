@@ -6,8 +6,11 @@ use App\Auth\ClerkUserResolver;
 use App\Enums\EntityType;
 use App\Enums\Permission;
 use App\Models\CancelReason;
+use App\Models\Captain;
+use App\Models\CaptainAbsence;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
+use App\Models\Order;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -63,6 +66,9 @@ class AppServiceProvider extends ServiceProvider
             EntityType::CancelReason->value => CancelReason::class,
             EntityType::Customer->value => Customer::class,
             EntityType::Address->value => CustomerAddress::class,
+            EntityType::Captain->value => Captain::class,
+            EntityType::Absence->value => CaptainAbsence::class,
+            EntityType::Order->value => Order::class,
         ]);
     }
 }

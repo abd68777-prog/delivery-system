@@ -36,6 +36,7 @@ enum ErrorCode: string
     case CaptainHasOpenOrder = 'CAPTAIN_HAS_OPEN_ORDER';
     case CaptainAlreadyAbsent = 'CAPTAIN_ALREADY_ABSENT';
     case CaptainNotAbsent = 'CAPTAIN_NOT_ABSENT';
+    case CaptainMobileTaken = 'CAPTAIN_MOBILE_TAKEN';
 
     // Orders
     case InvalidTransition = 'INVALID_TRANSITION';

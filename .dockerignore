@@ -25,3 +25,16 @@ docker-compose*.yml
 postman
 docs/postman/Delivery System API v1
 docs/postman/*.environment.yaml
+
+# Development only: not needed at runtime (the image keeps docs/openapi.yaml)
+tests
+phpunit.xml
+phpstan.neon
+.phpunit.result.cache
+docs/postman
+docker/mysql
+.claude
+AGENTS.md
+CLAUDE.md
+boost.json
+.editorconfig

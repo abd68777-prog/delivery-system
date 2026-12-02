@@ -214,6 +214,10 @@ return [
         'address_text' => 'العنوان',
         'label' => 'التسمية',
 
+        // Captains
+        'notes' => 'الملاحظات',
+        'include_inactive' => 'إظهار الموقوفين',
+
         // Filters
         'q' => 'البحث',
         'order_number' => 'رقم الطلب',
