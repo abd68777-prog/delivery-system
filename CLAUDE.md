@@ -26,7 +26,12 @@ Laravel 13 REST API لنظام إدارة طلبات التوصيل (DeepCode، 
 
 - كل المسارات تحت `/api/v1` (عدا `/broadcasting/auth` و `/up`).
 - النجاح: `{ "data": ..., "meta": ... }`، و `meta` للقوائم المرقّمة فقط. الاستثناء الوحيد `GET /api/v1/me` يرجع object مباشرة `{ id, name, email, role }` (متفق عليه مع الواجهة).
-- الخطأ: `{ "code": "...", "message": "..." }` عبر `App\Exceptions\ApiException`. كل `code` جديد يُضاف إلى `lang/ar/errors.php` وإلى `ErrorCode` في `docs/openapi.yaml`.
+- الخطأ: `{ "message": "...", "code": "...", "errors": {...}, "context": {...} }` (`errors` لـ 422 فقط، و `context` عند الحاجة).
+  - كل رفض عمل يُرمى `throw new ApiException(ErrorCode::X, context: [...])`، وحالة HTTP تأتي من الرمز نفسه (`ErrorCode::status()`: رفض العمل 409).
+  - رمز جديد = حالة في `App\Enums\ErrorCode` + رسالة في `lang/ar/errors.php` + سطر في `ErrorCode` بـ `docs/openapi.yaml`. اختبار `ErrorCodeTest` يفشل إن نقص واحد منها.
+  - أخطاء التحقق و401 و403 و404 و405 و429 و500 تتحول لنفس الشكل في `bootstrap/app.php`.
+- لا نص عربي داخل `app` و `config` و `routes` و `bootstrap`؛ اختبار `NoArabicInCodeTest` يتحقق من ذلك.
+- المبالغ في الـ Resources أعداد صحيحة (`int`).
 - كل response يحمل الهيدر `X-Server-Time`.
 
 ## المصادقة (قرار)

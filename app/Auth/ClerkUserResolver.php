@@ -2,6 +2,7 @@
 
 namespace App\Auth;
 
+use App\Enums\ErrorCode;
 use App\Exceptions\ApiException;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -40,11 +41,11 @@ class ClerkUserResolver
             ?? $this->linkByVerifiedEmail($claims);
 
         if ($user === null) {
-            throw ApiException::forbidden('ACCOUNT_NOT_AUTHORIZED');
+            throw new ApiException(ErrorCode::AccountNotAuthorized);
         }
 
         if (! $user->is_active) {
-            throw ApiException::forbidden('ACCOUNT_INACTIVE');
+            throw new ApiException(ErrorCode::AccountInactive);
         }
 
         return $user;

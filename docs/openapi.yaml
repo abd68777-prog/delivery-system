@@ -1815,17 +1815,23 @@ components:
           additionalProperties: true
     ErrorCode:
       type: string
+      description: |
+        رمز ثابت تعتمد عليه الواجهة، ويحدد حالة HTTP: 422 لـ VALIDATION_FAILED، 401 لـ UNAUTHENTICATED،
+        403 لـ FORBIDDEN وACCOUNT_NOT_AUTHORIZED وACCOUNT_INACTIVE، 404 لـ NOT_FOUND وCUSTOMER_NOT_FOUND،
+        405 لـ METHOD_NOT_ALLOWED، 429 لـ TOO_MANY_REQUESTS، 500 لـ SERVER_ERROR، و409 لكل رموز رفض العمل الباقية.
+        المصادقة عبر Clerk، لذلك أُزيلت INVALID_CREDENTIALS وACCOUNT_LOCKED وUSERNAME_TAKEN.
       enum:
         - VALIDATION_FAILED
         - UNAUTHENTICATED
-        - INVALID_CREDENTIALS
-        - ACCOUNT_LOCKED
-        - ACCOUNT_INACTIVE
         - FORBIDDEN
         - NOT_FOUND
+        - METHOD_NOT_ALLOWED
+        - TOO_MANY_REQUESTS
+        - SERVER_ERROR
+        - ACCOUNT_NOT_AUTHORIZED
+        - ACCOUNT_INACTIVE
         - CUSTOMER_NOT_FOUND
         - MOBILE_TAKEN
-        - USERNAME_TAKEN
         - CAPTAIN_LIMIT_REACHED
         - CAPTAIN_BUSY_CONFIRM_REQUIRED
         - CAPTAIN_ABSENT

@@ -30,8 +30,11 @@ docker compose up -d --build
 
 1. `composer install` إذا مجلد `vendor/` مش موجود
 2. نسخ `.env.example` إلى `.env` إذا الملف مش موجود
-3. توليد `APP_KEY` إذا كان فاضي
-4. تشغيل الـ migrations على MySQL
+3. توليد `APP_KEY` إذا كان فاضي (بالتطوير بس؛ بالإنتاج لازم ينبعت كمتغير بيئة وإلا الـ container ما بيشتغل)
+4. تشغيل الـ migrations على MySQL (`RUN_MIGRATIONS`)
+5. تشغيل الـ seeders، ومنها المدير الأول (`RUN_SEEDERS`). كلها آمنة إذا انعادت، فما بيتكرر شي
+
+الـ image كاملة لحالها (الكود والـ vendor والـ assets جواها)، فبتشتغل كمان بدون ربط مجلد المشروع، مثلاً على السيرفر.
 
 ### الخدمات
 
@@ -78,22 +81,24 @@ FRONTEND_URL=http://localhost:3000                 # للـ CORS و Reverb وف�
 FIRST_MANAGER_EMAIL=boss@example.com
 FIRST_MANAGER_NAME="اسم المدير"
 
+docker compose up -d   # بيتعمل تلقائياً عند التشغيل
+# أو يدوياً:
 docker compose exec app php artisan db:seed
 ```
 
 بعدها المدير بيضيف باقي المستخدمين من شاشة المستخدمين (إيميل + دور). أول ما يسجّل المستخدم دخول بـ Clerk بنفس الإيميل (بعد تأكيده)، حسابه بينربط تلقائياً.
 
-**ردود الخطأ:** كلها بالشكل `{ code, message }` والرسالة بالعربي:
+**ردود الخطأ:** كلها بالشكل `{ message, code, errors?, context? }` والرسالة بالعربي. القائمة الكاملة للأكواد بـ `ErrorCode` بملف [docs/openapi.yaml](docs/openapi.yaml)، أهمها:
 
 | الحالة | الكود |
 |---|---|
 | 401 | `UNAUTHENTICATED`: لا يوجد توكن أو التوكن غير صالح |
 | 403 | `ACCOUNT_NOT_AUTHORIZED`: الإيميل مش بالقائمة أو غير مؤكَّد |
 | 403 | `ACCOUNT_INACTIVE`: الحساب موقوف (بيتفحص بكل طلب) |
-| 403 | `FORBIDDEN`: ما عندك صلاحية |
+| 403 | `FORBIDDEN`: الإجراء للمدير بس |
 | 404 | `NOT_FOUND` |
-| 409 | كود حسب الحالة، والرسائل بملف `lang/ar/errors.php` |
-| 422 | أخطاء التحقق بشكل Laravel العادي `{ message, errors }` وبالعربي |
+| 409 | رفض عمل برمز ثابت، مثل `CAPTAIN_LIMIT_REACHED` و `SELF_DEACTIVATION`، ومعه `context` أحياناً |
+| 422 | `VALIDATION_FAILED` مع `errors` لكل حقل |
 
 كل رد فيه الهيدر `X-Server-Time` بوقت السيرفر.
 

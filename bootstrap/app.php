@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ErrorCode;
 use App\Exceptions\ApiException;
 use App\Http\Middleware\AddServerTime;
 use Illuminate\Auth\AuthenticationException;
@@ -7,8 +8,12 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -27,35 +32,57 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(AddServerTime::class);
 
         // Sign-in happens in the frontend with Clerk: there is no login page to
-        // redirect guests to, they always get a 401 { code, message }.
+        // redirect guests to, they always get a 401 { message, code }.
         $middleware->redirectGuestsTo(fn () => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontReport([ApiException::class]);
 
+        $isApi = fn (Request $request): bool => $request->is('api/*', 'broadcasting/*');
+
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+            fn (Request $request) => $isApi($request) || $request->expectsJson(),
         );
 
-        // Every API error is { code, message } with an Arabic message
-        // (validation errors keep Laravel's { message, errors } shape).
-        $isApi = fn (Request $request) => $request->is('api/*', 'broadcasting/*');
+        // Every API error is { message, code, errors?, context? } with an Arabic
+        // message that says the reason and what to do (openapi: Error).
+        $exceptions->render(function (ValidationException $e, Request $request) use ($isApi) {
+            if ($isApi($request)) {
+                return ApiException::response(ErrorCode::ValidationFailed, errors: $e->errors());
+            }
+        });
 
         $exceptions->render(function (AuthenticationException $e, Request $request) use ($isApi) {
             if ($isApi($request)) {
-                return (new ApiException(401, 'UNAUTHENTICATED'))->render();
+                return ApiException::response(ErrorCode::Unauthenticated);
             }
         });
 
-        $exceptions->render(function (AccessDeniedHttpException $e, Request $request) use ($isApi) {
-            if ($isApi($request)) {
-                return (new ApiException(403, 'FORBIDDEN'))->render();
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) use ($isApi) {
+            if (! $isApi($request)) {
+                return null;
             }
+
+            $code = match (true) {
+                $e instanceof AccessDeniedHttpException => ErrorCode::Forbidden,
+                $e instanceof NotFoundHttpException => ErrorCode::NotFound,
+                $e instanceof MethodNotAllowedHttpException => ErrorCode::MethodNotAllowed,
+                $e instanceof TooManyRequestsHttpException => ErrorCode::TooManyRequests,
+                default => null,
+            };
+
+            if ($code === null) {
+                return null;
+            }
+
+            return ApiException::response($code)->withHeaders($e->getHeaders());
         });
 
-        $exceptions->render(function (NotFoundHttpException $e, Request $request) use ($isApi) {
-            if ($isApi($request)) {
-                return (new ApiException(404, 'NOT_FOUND'))->render();
+        // Unexpected errors: keep the debug page in development, never leak
+        // details in production.
+        $exceptions->render(function (Throwable $e, Request $request) use ($isApi) {
+            if ($isApi($request) && ! config('app.debug') && ! $e instanceof HttpExceptionInterface) {
+                return ApiException::response(ErrorCode::ServerError);
             }
         });
     })->create();

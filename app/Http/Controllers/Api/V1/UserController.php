@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\ErrorCode;
+use App\Enums\UserRole;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreUserRequest;
@@ -37,16 +39,30 @@ class UserController extends Controller
     public function update(UpdateUserRequest $request, User $user): UserResource
     {
         $data = $request->validated();
+        $deactivating = isset($data['is_active']) && ! $data['is_active'];
+        $demoting = isset($data['role']) && $data['role'] !== UserRole::Admin->value;
 
-        // A manager must not lock themselves out.
-        if ($user->is($request->user())
-            && ((isset($data['role']) && $data['role'] !== $user->role->value)
-                || (isset($data['is_active']) && ! $data['is_active']))) {
-            throw ApiException::conflict('CANNOT_MODIFY_SELF');
+        // Never lock the system: an admin can't deactivate themselves, and the
+        // last active admin can't be deactivated or demoted (SRS 4.3).
+        if ($deactivating && $user->is($request->user())) {
+            throw new ApiException(ErrorCode::SelfDeactivation);
+        }
+
+        if (($deactivating || $demoting) && $user->isAdmin() && $user->is_active && $this->isLastActiveAdmin($user)) {
+            throw new ApiException(ErrorCode::LastActiveAdmin);
         }
 
         $user->update($data);
 
         return new UserResource($user);
+    }
+
+    private function isLastActiveAdmin(User $user): bool
+    {
+        return ! User::query()
+            ->where('role', UserRole::Admin)
+            ->where('is_active', true)
+            ->whereKeyNot($user->getKey())
+            ->exists();
     }
 }

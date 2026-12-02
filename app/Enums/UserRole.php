@@ -7,9 +7,9 @@ namespace App\Enums;
  */
 enum UserRole: string
 {
-    /** المدير */
+    /** The manager: all permissions (SRS 4.1). */
     case Admin = 'admin';
 
-    /** الموظف */
+    /** The staff member: daily order work. */
     case Staff = 'staff';
 }

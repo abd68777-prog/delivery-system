@@ -46,9 +46,10 @@ class UserManagementTest extends TestCase
         $this->actingAsClerkUser($this->manager)
             ->postJson('/api/v1/users', ['email' => 'TAKEN@example.com', 'role' => 'pilot'])
             ->assertUnprocessable()
+            ->assertJsonPath('code', 'VALIDATION_FAILED')
+            ->assertJsonPath('message', 'تحقق من الحقول المعلَّمة.')
             ->assertJsonPath('errors.email.0', 'البريد الإلكتروني مستخدم من قبل.')
-            ->assertJsonPath('errors.role.0', 'قيمة الدور المختارة غير صالحة.')
-            ->assertJsonPath('message', 'البريد الإلكتروني مستخدم من قبل. (وخطأ آخر)');
+            ->assertJsonPath('errors.role.0', 'قيمة الدور المختارة غير صالحة.');
 
         $this->actingAsClerkUser($this->manager)
             ->postJson('/api/v1/users', [])
@@ -100,15 +101,39 @@ class UserManagementTest extends TestCase
     #[Test]
     public function a_manager_cannot_deactivate_themselves(): void
     {
+        User::factory()->admin()->create(); // not the last admin, so only the self rule applies
+
         $this->actingAsClerkUser($this->manager)
             ->patchJson("/api/v1/users/{$this->manager->id}", ['is_active' => false])
             ->assertConflict()
             ->assertExactJson([
-                'code' => 'CANNOT_MODIFY_SELF',
-                'message' => 'لا يمكنك تغيير دورك أو إيقاف حسابك بنفسك.',
+                'code' => 'SELF_DEACTIVATION',
+                'message' => 'لا يمكنك إيقاف حسابك بنفسك.',
             ]);
 
         $this->assertTrue($this->manager->fresh()->is_active);
+    }
+
+    #[Test]
+    public function the_last_active_admin_cannot_be_demoted(): void
+    {
+        $this->actingAsClerkUser($this->manager)
+            ->patchJson("/api/v1/users/{$this->manager->id}", ['role' => 'staff'])
+            ->assertConflict()
+            ->assertJsonPath('code', 'LAST_ACTIVE_ADMIN');
+
+        $this->assertTrue($this->manager->fresh()->isAdmin());
+    }
+
+    #[Test]
+    public function an_admin_can_demote_themselves_when_another_admin_exists(): void
+    {
+        User::factory()->admin()->create();
+
+        $this->actingAsClerkUser($this->manager)
+            ->patchJson("/api/v1/users/{$this->manager->id}", ['role' => 'staff'])
+            ->assertOk()
+            ->assertJsonPath('data.role', 'staff');
     }
 
     #[Test]

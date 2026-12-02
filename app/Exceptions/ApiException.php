@@ -2,46 +2,64 @@
 
 namespace App\Exceptions;
 
+use App\Enums\ErrorCode;
 use Illuminate\Http\JsonResponse;
 use RuntimeException;
 
 /**
- * An API error rendered as { code, message }.
+ * The domain exception: every business rejection is thrown as this, with a
+ * fixed ErrorCode. Rendered as { message, code, context? } with the Arabic
+ * message from lang/ar/errors.php; the HTTP status comes from the code.
  *
- * The message is the Arabic text from lang/{locale}/errors.php keyed by the code,
- * so the frontend can show it directly.
+ *     throw new ApiException(ErrorCode::CaptainLimitReached, context: [
+ *         'captain_id' => 4, 'open_orders' => 2, 'max_open_orders' => 2,
+ *     ]);
  */
 final class ApiException extends RuntimeException
 {
     /**
-     * @param  array<string, mixed>  $replace
+     * @param  array<string, mixed>  $context  Extra data for the frontend (openapi: Error.context).
+     * @param  array<string, mixed>  $replace  Placeholders for the message, e.g. ['name' => ...] for :name.
      */
     public function __construct(
-        public readonly int $status,
-        public readonly string $errorCode,
+        public readonly ErrorCode $errorCode,
+        public readonly array $context = [],
         array $replace = [],
     ) {
-        parent::__construct(__("errors.{$errorCode}", $replace));
+        parent::__construct($errorCode->message($replace));
     }
 
-    public static function forbidden(string $errorCode): self
+    public function status(): int
     {
-        return new self(403, $errorCode);
-    }
-
-    /**
-     * @param  array<string, mixed>  $replace
-     */
-    public static function conflict(string $errorCode, array $replace = []): self
-    {
-        return new self(409, $errorCode, $replace);
+        return $this->errorCode->status();
     }
 
     public function render(): JsonResponse
     {
-        return response()->json([
-            'code' => $this->errorCode,
-            'message' => $this->getMessage(),
-        ], $this->status);
+        return self::response($this->errorCode, $this->getMessage(), $this->context);
+    }
+
+    /**
+     * The single place that builds the error body.
+     *
+     * @param  array<string, mixed>  $context
+     * @param  array<string, list<string>>  $errors
+     */
+    public static function response(ErrorCode $code, ?string $message = null, array $context = [], array $errors = []): JsonResponse
+    {
+        $body = [
+            'message' => $message ?? $code->message(),
+            'code' => $code->value,
+        ];
+
+        if ($errors !== []) {
+            $body['errors'] = $errors;
+        }
+
+        if ($context !== []) {
+            $body['context'] = $context;
+        }
+
+        return response()->json($body, $code->status());
     }
 }
