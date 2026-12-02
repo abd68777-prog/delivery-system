@@ -1,58 +1,160 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Delivery System
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+نظام توصيل مبني على **Laravel 13** (PHP 8.3) مع **Sanctum** للمصادقة عبر الـ API.
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## تشغيل المشروع بالدوكر
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+### المتطلبات
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (أو Docker Engine + Docker Compose v2)
+- Git
 
-## Learning Laravel
+ما بتحتاج PHP ولا Composer ولا Node على جهازك، كلشي بيشتغل جوا الحاويات.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### التشغيل لأول مرة
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone https://github.com/abd68777-prog/delivery-system.git
+cd delivery-system
+cp .env.example .env
+docker compose up -d --build
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+أول بيلد بياخد وقت (عم ينزّل الصور ويبني إضافات PHP). بعدها التشغيل بيصير خلال ثواني.
 
-## Contributing
+افتح المشروع على: **http://localhost:8000**
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+عند أول تشغيل، سكربت الـ entrypoint بيعمل تلقائياً:
 
-## Code of Conduct
+1. `composer install` إذا مجلد `vendor/` مش موجود
+2. نسخ `.env.example` إلى `.env` إذا الملف مش موجود
+3. توليد `APP_KEY` إذا كان فاضي
+4. تشغيل الـ migrations على MySQL
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### الخدمات
 
-## Security Vulnerabilities
+| الخدمة | الوظيفة | المنفذ على جهازك |
+|---|---|---|
+| `app` | PHP-FPM 8.3 (التطبيق) | — |
+| `nginx` | سيرفر الويب | `8000` |
+| `mysql` | قاعدة البيانات MySQL 8.4 | `3307` |
+| `redis` | الكاش والطوابير والجلسات | `6380` |
+| `queue` | `php artisan queue:work` | — |
+| `scheduler` | `php artisan schedule:work` | — |
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+> المنافذ `3307` و `6380` مختارة عشان ما تتعارض مع MySQL أو Redis شغّالين محلياً (مثلاً Laragon).
 
-## License
+### الاتصال بقاعدة البيانات من جهازك
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+لبرامج مثل TablePlus أو HeidiSQL أو DBeaver:
+
+| | |
+|---|---|
+| Host | `127.0.0.1` |
+| Port | `3307` |
+| Database | `delivery` |
+| Username | `delivery` |
+| Password | `secret` |
+
+### أوامر مفيدة
+
+```bash
+# تشغيل / إيقاف
+docker compose up -d
+docker compose down              # البيانات بتضل محفوظة
+docker compose down -v           # ⚠️ بيمسح قاعدة البيانات و Redis
+
+# حالة الحاويات واللوغز
+docker compose ps
+docker compose logs -f app
+docker compose logs -f queue
+
+# أوامر Artisan
+docker compose exec app php artisan migrate
+docker compose exec app php artisan migrate:fresh --seed
+docker compose exec app php artisan tinker
+docker compose exec app php artisan test
+
+# Composer
+docker compose exec app composer require vendor/package
+
+# الدخول لشِل الحاوية
+docker compose exec app bash
+
+# إعادة البناء بعد تعديل Dockerfile أو الإضافات
+docker compose up -d --build
+```
+
+بعد تعديل كود الـ queue jobs لازم تعيد تشغيل الـ worker:
+
+```bash
+docker compose restart queue
+```
+
+### تخصيص الإعدادات
+
+`docker-compose.yml` بيقرأ هالمتغيرات (من ملف `.env` أو من البيئة)، وإلها قيم افتراضية:
+
+| المتغير | الافتراضي | الوصف |
+|---|---|---|
+| `APP_PORT` | `8000` | منفذ الموقع |
+| `FORWARD_DB_PORT` | `3307` | منفذ MySQL على جهازك |
+| `FORWARD_REDIS_PORT` | `6380` | منفذ Redis على جهازك |
+| `DB_DATABASE` | `delivery` | اسم قاعدة البيانات |
+| `DB_USERNAME` | `delivery` | مستخدم قاعدة البيانات |
+| `DB_PASSWORD` | `secret` | كلمة السر |
+| `DB_ROOT_PASSWORD` | `root` | كلمة سر root |
+
+داخل الدوكر، إعدادات الاتصال (`DB_HOST=mysql`، `REDIS_HOST=redis`، `CACHE_STORE`، `QUEUE_CONNECTION`، `SESSION_DRIVER`) بتنضبط من `docker-compose.yml` وبتتغلّب على قيم `.env`. يعني نفس ملف `.env` بيشتغل محلياً (SQLite) وبالدوكر (MySQL + Redis) بدون تعديل.
+
+> ⚠️ كلمات السر الافتراضية للتطوير فقط. على سيرفر حقيقي غيّرها.
+
+### بنية ملفات الدوكر
+
+```
+Dockerfile               # بيلد متعدد المراحل: Composer ← Vite ← PHP-FPM
+docker-compose.yml       # تعريف الخدمات
+.dockerignore
+docker/
+├── entrypoint.sh        # تجهيز التطبيق عند تشغيل الحاوية
+├── nginx/default.conf   # إعدادات Nginx
+└── php/php.ini          # إعدادات PHP و OPcache
+```
+
+مجلد المشروع مربوط (bind mount) جوا الحاويات، فأي تعديل بالكود بيبيّن مباشرة بدون إعادة بناء.
+
+### حل المشاكل
+
+**المنفذ مستخدم (`port is already allocated`)**
+غيّر المنفذ بملف `.env`، مثلاً `APP_PORT=8080`، وبعدين `docker compose up -d`.
+
+**`entrypoint.sh: not found` أو `bad interpreter` على ويندوز**
+الملف صار نهايات أسطره CRLF. `.gitattributes` بيجبر ملفات `.sh` تكون LF، فرجّع نسخة الملف من git وأعد البناء:
+```bash
+rm docker/entrypoint.sh
+git checkout -- docker/entrypoint.sh
+docker compose up -d --build
+```
+
+**مشاكل صلاحيات على `storage/` أو `bootstrap/cache`**
+```bash
+docker compose exec app chown -R www-data:www-data storage bootstrap/cache
+```
+
+**البيلد وقف بنص التنزيل (`unexpected EOF`)**
+مشكلة إنترنت، أعد تشغيل `docker compose up -d --build`. الطبقات يلي نزلت محفوظة بالكاش وما بتنزل من جديد.
+
+---
+
+## التشغيل بدون دوكر (محلياً)
+
+بيحتاج PHP 8.3 و Composer و Node.js:
+
+```bash
+composer setup     # install + .env + key + migrate + npm build
+composer dev
+```
+
+بالوضع المحلي المشروع بيستخدم SQLite بشكل افتراضي (`database/database.sqlite`).
