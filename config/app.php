@@ -68,6 +68,12 @@ return [
     'timezone' => env('APP_TIMEZONE', 'Asia/Damascus'),
 
     /*
+    | API requests allowed per minute per IP (the office shares one IP).
+    */
+
+    'api_rate_limit' => (int) env('API_RATE_LIMIT', 300),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

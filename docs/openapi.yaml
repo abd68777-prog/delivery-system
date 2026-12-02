@@ -122,92 +122,49 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
   # ───────────────────────────── المصادقة ─────────────────────────────
-  /auth/login:
-    post:
-      tags: [المصادقة]
-      summary: الدخول باسم المستخدم وكلمة المرور
-      description: |
-        يعيد توكن Sanctum يبقى صالحًا حتى الخروج.
-        بعد 5 محاولات خاطئة يُقفل الحساب 15 دقيقة (`ACCOUNT_LOCKED` مع `context.locked_until`).
-      operationId: login
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [username, password]
-              properties:
-                username: { type: string, example: staff1 }
-                password: { type: string, format: password }
-                device_name: { type: string, description: اسم الجهاز لتمييز التوكن, example: office-laptop }
-      responses:
-        '200':
-          description: تم الدخول
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      token: { type: string }
-                      user: { $ref: '#/components/schemas/Me' }
-        '401':
-          description: بيانات دخول خاطئة
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-              example: { message: اسم المستخدم أو كلمة المرور غير صحيحة, code: INVALID_CREDENTIALS }
-        '423':
-          description: الحساب مقفل مؤقتًا أو موقوف
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-              examples:
-                locked:
-                  value:
-                    message: الحساب مقفل بعد 5 محاولات خاطئة، حاول بعد 15 دقيقة
-                    code: ACCOUNT_LOCKED
-                    context: { locked_until: '2026-12-02T16:45:00+03:00' }
-                inactive:
-                  value: { message: هذا الحساب موقوف، راجع المدير, code: ACCOUNT_INACTIVE }
-        '422': { $ref: '#/components/responses/ValidationError' }
-
-  /auth/logout:
-    post:
-      tags: [المصادقة]
-      summary: الخروج وإبطال التوكن الحالي
-      operationId: logout
-      responses:
-        '204': { description: تم الخروج }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-
-  /auth/me:
+  # الدخول والخروج وقفل المحاولات تتم في الواجهة عبر Clerk (إيميل + كلمة مرور، وOTP عند التسجيل)،
+  # فلا endpoints لها هنا. الواجهة ترسل توكن جلسة Clerk مع كل طلب: Authorization: Bearer <token>.
+  /me:
     get:
       tags: [المصادقة]
-      summary: المستخدم الحالي وصلاحياته
-      description: تستخدمه الواجهة لإخفاء ما لا يخص الموظف كليًا (لا مقفلًا ولا باهتًا).
+      summary: المستخدم الحالي
+      description: |
+        يُستدعى بعد الدخول عبر Clerk. يطابق المستخدم بالإيميل **المؤكَّد** من التوكن، ويربط حساب Clerk به
+        أول مرة؛ الإيميل غير المؤكَّد لا يُربط أبدًا. يعيد كائنًا مباشرًا دون `data` (متفق عليه مع الواجهة).
+        الحساب الموقوف يُرفض في هذا الطلب وفي كل طلب بعده (`ACCOUNT_INACTIVE`)، فيخرج من كل الأجهزة فورًا.
       operationId: me
       responses:
         '200':
           description: المستخدم الحالي
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  data: { $ref: '#/components/schemas/Me' }
+              schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: الإيميل غير مضاف إلى النظام أو غير مؤكَّد، أو الحساب موقوف
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                notAuthorized:
+                  value: { message: هذا البريد الإلكتروني غير مضاف إلى النظام، راجع المدير لإضافتك., code: ACCOUNT_NOT_AUTHORIZED }
+                inactive:
+                  value: { message: هذا الحساب موقوف، راجع المدير., code: ACCOUNT_INACTIVE }
 
   /broadcasting/auth:
     post:
       tags: [المصادقة]
       summary: مصادقة القنوات الخاصة لـ Reverb
-      description: يستدعيه Laravel Echo تلقائيًا بالتوكن نفسه. المسار خارج البادئة `/api/v1` إن أُعدّ افتراضيًا؛ يُوثَّق المسار الفعلي عند التنفيذ.
+      description: |
+        يستدعيه Laravel Echo تلقائيًا بتوكن Clerk نفسه. المسار الفعلي `/broadcasting/auth` على جذر الخادم
+        (خارج البادئة `/api/v1`).
       operationId: broadcastingAuth
+      servers:
+        - url: https://{domain}
+          variables:
+            domain:
+              default: example.com
+        - url: http://localhost:8000
       requestBody:
         required: true
         content:
@@ -220,6 +177,7 @@ paths:
                 channel_name: { type: string, example: private-office }
       responses:
         '200': { description: تم التوثيق }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
   # ───────────────────────────── اللوحة الرئيسية ─────────────────────────────
@@ -1472,13 +1430,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              allOf:
-                - $ref: '#/components/schemas/UserInput'
-                - type: object
-                  required: [password]
-                  properties:
-                    password: { type: string, format: password, minLength: 8 }
+            schema: { $ref: '#/components/schemas/UserInput' }
       responses:
         '201':
           description: أُضيف
@@ -1516,28 +1468,6 @@ paths:
                   data: { $ref: '#/components/schemas/User' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/UserGuardConflict' }
-        '422': { $ref: '#/components/responses/ValidationError' }
-
-  /users/{user}/password:
-    parameters:
-      - $ref: '#/components/parameters/UserId'
-    put:
-      tags: [المستخدمون]
-      summary: تعيين كلمة مرور
-      operationId: setUserPassword
-      x-roles: [admin]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [password]
-              properties:
-                password: { type: string, format: password, minLength: 8 }
-      responses:
-        '204': { description: عُيّنت }
-        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   /users/{user}/deactivate:
@@ -1631,7 +1561,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: توكن Laravel Sanctum من `POST /auth/login`.
+      description: توكن جلسة Clerk (JWT) يرسله Clerk في الواجهة، ويتحقق منه الخادم في كل طلب.
 
   parameters:
     Page:
@@ -1685,7 +1615,7 @@ components:
 
   responses:
     Unauthenticated:
-      description: غير مسجّل الدخول أو التوكن غير صالح أو الحساب موقوف
+      description: لا توكن، أو التوكن غير صالح أو منتهٍ
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1859,45 +1789,28 @@ components:
       type: object
       properties:
         id: { type: integer }
-        name: { type: string }
-        username: { type: string }
+        name: { type: [string, 'null'], description: يُملأ من Clerk عند أول دخول إن كان فارغًا }
+        email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
         is_active: { type: boolean }
-        locked_until: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        has_signed_in: { type: boolean, description: دخل عبر Clerk مرة على الأقل }
         created_at: { $ref: '#/components/schemas/DateTime' }
     UserInput:
       type: object
-      required: [name, username, role]
+      required: [email, role]
+      description: لا كلمة مرور؛ المستخدم يدخل عبر Clerk بهذا الإيميل.
       properties:
-        name: { type: string, maxLength: 100 }
-        username: { type: string, pattern: '^[a-zA-Z0-9_.]{3,50}$' }
+        email: { type: string, format: email, maxLength: 255 }
         role: { $ref: '#/components/schemas/Role' }
     Me:
-      allOf:
-        - $ref: '#/components/schemas/User'
-        - type: object
-          properties:
-            permissions:
-              type: array
-              description: قائمة الصلاحيات حسب مصفوفة §4.2
-              items:
-                type: string
-                enum:
-                  - orders.manage
-                  - orders.deliver
-                  - orders.edit_fee
-                  - orders.edit_share
-                  - orders.cancel
-                  - orders.reopen
-                  - invoices.print
-                  - customers.manage
-                  - absences.manage
-                  - captains.manage
-                  - accounting.manage
-                  - reports.view
-                  - settings.manage
-                  - users.manage
-                  - activity_logs.view
+      type: object
+      description: يُرسل مباشرة دون `data`. الواجهة تشتق ما تعرضه من الدور حسب مصفوفة §4.2.
+      required: [id, name, email, role]
+      properties:
+        id: { type: integer }
+        name: { type: [string, 'null'] }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
 
     # ─── الزبائن ───
     Customer:

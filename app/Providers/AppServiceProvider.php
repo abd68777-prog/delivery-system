@@ -7,8 +7,11 @@ use App\Enums\EntityType;
 use App\Models\CancelReason;
 use App\Models\Setting;
 use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -28,6 +31,12 @@ class AppServiceProvider extends ServiceProvider
     {
         // The "clerk" guard: Bearer token from Clerk, verified on every request.
         Auth::viaRequest('clerk', fn ($request) => $this->app->make(ClerkUserResolver::class)($request));
+
+        // Sign-in, lockout after failed attempts and sessions are handled by Clerk.
+        // The API itself is rate limited per IP; the office shares one IP, so
+        // the limit is generous (several devices polling and working together).
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute((int) config('app.api_rate_limit'))
+            ->by($request->ip()));
 
         // Model aliases = activity log entity types (App\Enums\EntityType).
         // Add each new logged model here.
