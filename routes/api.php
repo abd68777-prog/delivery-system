@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AbsenceController;
 use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\CancelReasonController;
@@ -52,6 +53,8 @@ Route::prefix('v1')->group(function () {
         Route::put('captains/{captain}', [CaptainController::class, 'update'])->whereNumber('captain')->name('captains.update');
         Route::post('captains/{captain}/deactivate', [CaptainController::class, 'deactivate'])->name('captains.deactivate');
         Route::post('captains/{captain}/activate', [CaptainController::class, 'activate'])->name('captains.activate');
+        Route::post('captains/{captain}/absent', [AbsenceController::class, 'absent'])->name('captains.absent');
+        Route::post('captains/{captain}/present', [AbsenceController::class, 'present'])->name('captains.present');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

@@ -432,6 +432,25 @@ const captains = folder('الكباتن', [
         },
     }),
 
+    api('تسجيل «غائب اليوم»', 'POST', '/api/v1/captains/{{captain_id}}/absent', {
+        description: 'للدورين. ليوم العمل الحالي، ويعود حاضرًا مع 06:00 التالية. مع طلب مفتوح = 409 CAPTAIN_HAS_OPEN_ORDER.',
+        body: { note: 'مريض' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('absent', () => pm.expect(pm.response.json().data.status).to.equal('absent'));
+            pm.test('with the note', () => pm.expect(pm.response.json().data.absence.note).to.equal('مريض'));
+        },
+    }),
+
+    api('تسجيل «حضر» لكابتن غائب', 'POST', '/api/v1/captains/{{captain_id}}/present', {
+        description: 'يعود متاحًا، ويبقى الغياب مسجّلًا مع وقت عودته.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('available', () => pm.expect(pm.response.json().data.status).to.equal('available'));
+            pm.test('returned_at recorded', () => pm.expect(pm.response.json().data.absence.returned_at).to.be.a('string'));
+        },
+    }),
+
     api('إيقاف كابتن', 'POST', '/api/v1/captains/{{captain_id}}/deactivate', {
         auth: bearer('admin_token'),
         description: 'فقط إن لم يكن معه طلب مفتوح؛ وإلا 409 CAPTAIN_HAS_OPEN_ORDER.',

@@ -592,8 +592,10 @@ paths:
       tags: [الكباتن]
       summary: تسجيل «غائب اليوم»
       description: |
-        يُسجَّل ليوم العمل الحالي. يعود الكابتن حاضرًا تلقائيًا مع بداية يوم العمل التالي (06:00).
-        لا يُسجَّل غياب لكابتن معه طلب مفتوح.
+        للدورين (`absences.manage`). يُسجَّل ليوم العمل الحالي (غياب الساعة 02:00 يتبع يوم العمل السابق).
+        يعود الكابتن حاضرًا تلقائيًا مع بداية يوم العمل التالي (06:00) دون أي مهمة مجدولة، ويبقى الغياب مسجّلًا.
+        يُرفض لكابتن معه طلب مفتوح، أو مسجّل غائبًا اليوم، أو موقوف. تسجيله غائبًا بعد «حضر» في اليوم نفسه
+        يعيد فتح غياب ذلك اليوم. يُسجَّل في سجل العمليات (absent).
       operationId: markCaptainAbsent
       requestBody:
         content:
@@ -620,7 +622,11 @@ paths:
                 openOrder:
                   value: { message: معه طلب مفتوح، أغلقه أو انقله أولًا, code: CAPTAIN_HAS_OPEN_ORDER }
                 already:
-                  value: { message: الكابتن مسجّل غائبًا اليوم, code: CAPTAIN_ALREADY_ABSENT }
+                  value: { message: الكابتن مسجّل غائبًا اليوم., code: CAPTAIN_ALREADY_ABSENT, context: { captain_id: 4 } }
+                inactive:
+                  value: { message: الكابتن موقوف، اختر غيره., code: CAPTAIN_INACTIVE, context: { captain_id: 4 } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   /captains/{captain}/present:
     parameters:
@@ -628,7 +634,7 @@ paths:
     post:
       tags: [الكباتن]
       summary: تسجيل «حضر» لكابتن غائب
-      description: يعود متاحًا، ويبقى الغياب مسجّلًا مع وقت عودته.
+      description: للدورين. يعود متاحًا، ويبقى الغياب مسجّلًا مع وقت عودته (`absence.returned_at`). يُسجَّل (present).
       operationId: markCaptainPresent
       responses:
         '200':
@@ -644,7 +650,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-              example: { message: الكابتن غير مسجّل غائبًا اليوم, code: CAPTAIN_NOT_ABSENT }
+              example: { message: الكابتن غير مسجّل غائبًا اليوم., code: CAPTAIN_NOT_ABSENT, context: { captain_id: 4 } }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # ───────────────────────────── الطلبات ─────────────────────────────
   /orders:

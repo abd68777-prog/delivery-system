@@ -216,6 +216,7 @@ return [
 
         // Captains
         'notes' => 'الملاحظات',
+        'note' => 'الملاحظة',
         'include_inactive' => 'إظهار الموقوفين',
 
         // Filters
