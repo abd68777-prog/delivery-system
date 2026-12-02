@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use Database\Factories\OrderFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -11,8 +13,7 @@ use Illuminate\Support\Carbon;
  * An order (SRS §2). It keeps its own copy of the customer's name, mobile and
  * address, so later edits never change it or its invoice. Never deleted.
  *
- * Only reading is defined here for now; creating and changing orders comes
- * with the orders tasks (state machine, assignment).
+ * The status only changes through App\Services\OrderStateMachine.
  *
  * @property int $id
  * @property int $number
@@ -31,11 +32,20 @@ use Illuminate\Support\Carbon;
  * @property OrderStatus $status
  * @property string $delivery_method
  * @property Carbon|null $assigned_at
+ * @property int|null $cancel_reason_id
+ * @property string|null $cancel_note
+ * @property int|null $locked_by_payment_id
+ * @property int $created_by
  * @property Carbon|null $closed_at
+ * @property string|null $client_uuid
  * @property Carbon $created_at
+ * @property Carbon|null $updated_at
  */
 class Order extends Model
 {
+    /** @use HasFactory<OrderFactory> */
+    use HasFactory;
+
     /**
      * @return BelongsTo<Captain, $this>
      */

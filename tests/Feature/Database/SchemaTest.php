@@ -89,6 +89,8 @@ class SchemaTest extends TestCase
     public function orders_are_indexed_for_the_queue_lists_and_customer_profile(): void
     {
         $this->assertTrue($this->hasUniqueIndex('orders', ['number']));
+        $this->assertTrue($this->hasUniqueIndex('orders', ['client_uuid']));
+        $this->assertTrue($this->hasUniqueIndex('captain_payments', ['client_uuid']));
         $this->assertTrue($this->hasIndex('orders', ['status', 'captain_id']));
         $this->assertTrue($this->hasIndex('orders', ['created_at']));
         $this->assertTrue($this->hasIndex('orders', ['customer_id']));

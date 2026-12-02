@@ -42,6 +42,7 @@ enum ErrorCode: string
     case InvalidTransition = 'INVALID_TRANSITION';
     case OrderFinal = 'ORDER_FINAL';
     case OrderLocked = 'ORDER_LOCKED';
+    case StaleOrder = 'STALE_ORDER';
     case OrderHasNoCaptain = 'ORDER_HAS_NO_CAPTAIN';
     case ShareGreaterThanFee = 'SHARE_GREATER_THAN_FEE';
     case CancelReasonInactive = 'CANCEL_REASON_INACTIVE';

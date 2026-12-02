@@ -709,6 +709,10 @@ paths:
         - مع `captain_id`: يمر بالإسناد الذري نفسه (انظر `/orders/{order}/assign`)؛ إن رُفض الإسناد
           لا يُحفظ الطلب ويعيد الخطأ، فيبقى النموذج مفتوحًا أمام الموظف دون أن يضيع شيء.
         المطلوب: الحفظ أقل من ثانيتين.
+        **`client_uuid` (إجباري):** UUID يولّده العميل مرة عند فتح النموذج (`crypto.randomUUID()`) ويعيد إرساله
+        نفسه مع كل إعادة محاولة (انقطاع الشبكة، ضغطة مزدوجة). أول طلب يُنشئ السجل ويعيد 201؛ أي طلب لاحق بالـ uuid
+        نفسه يعيد السجل الأول نفسه بـ 200 ولا يُنشئ شيئًا ولا يُسجَّل مرة ثانية، حتى لو اختلف باقي الحقول.
+        الطلب المرفوض (422/409) لا يحفظ شيئًا، فيبقى الـ uuid صالحًا لإعادة المحاولة.
       operationId: createOrder
       requestBody:
         required: true
@@ -718,6 +722,14 @@ paths:
       responses:
         '201':
           description: أُنشئ الطلب
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+        '200':
+          description: الـ `client_uuid` نفسه أُرسل من قبل؛ يعود الطلب الذي أُنشئ أول مرة دون إنشاء جديد
           content:
             application/json:
               schema:
@@ -753,6 +765,9 @@ paths:
         تعديل الأجرة يضع `fee_modified`، ولا يرفع الحصة تلقائيًا.
         الطلب المقفل بدفعة: تُرفض تعديلات الأجرة.
         إن كان الطلب مع كابتن تعود `meta.needs_reprint = true`.
+        **`updated_at` (إجباري):** قيمة `updated_at` من آخر استجابة للطلب. إن تغيّر الطلب بعدها (تعديل أو إسناد أو
+        توصيل من جهاز آخر) يُرفض بـ 409 `STALE_ORDER` ولا يُحفظ شيء؛ تعيد الواجهة جلب `GET /orders/{order}`
+        وتُظهر شريط «عُدّل الطلب من جهاز آخر». المقارنة بدقة الثانية.
       operationId: updateOrder
       requestBody:
         required: true
@@ -773,7 +788,21 @@ paths:
                     properties:
                       needs_reprint: { type: boolean }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/OrderStateConflict' }
+        '409':
+          description: حالة الطلب لا تسمح، أو الطلب تغيّر منذ قرأته الواجهة (`STALE_ORDER`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                stale:
+                  value:
+                    message: عُدّل الطلب من جهاز آخر، حدّث الصفحة ثم أعد المحاولة.
+                    code: STALE_ORDER
+                    context: { current_updated_at: '2026-12-02T14:31:00+03:00', updated_by: { id: 3, name: سامر } }
+                transition:
+                  value: { message: 'لا يمكن تنفيذ هذا الإجراء: الطلب بحالة «ملغى».', code: INVALID_TRANSITION, context: { status: CANCELLED } }
+                locked:
+                  value: { message: الطلب محسوب في دفعة مقبوضة ولا يُعدَّل ولا يُعاد فتحه., code: ORDER_LOCKED }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   /orders/{order}/office-share:
@@ -782,7 +811,11 @@ paths:
     patch:
       tags: [الطلبات]
       summary: تعديل حصة المكتب على طلب بعينه
-      description: للمدير وحده. يضع `share_modified`. الحصة بين صفر والأجرة. يُرفض على الطلب المقفل.
+      description: |
+        للمدير وحده. يضع `share_modified`. الحصة بين صفر والأجرة. يُرفض على الطلب المقفل.
+        **`updated_at` (إجباري):** قيمة `updated_at` من آخر استجابة للطلب. إن تغيّر الطلب بعدها (تعديل أو إسناد أو
+        توصيل من جهاز آخر) يُرفض بـ 409 `STALE_ORDER` ولا يُحفظ شيء؛ تعيد الواجهة جلب `GET /orders/{order}`
+        وتُظهر شريط «عُدّل الطلب من جهاز آخر». المقارنة بدقة الثانية.
       operationId: updateOrderOfficeShare
       x-roles: [admin]
       requestBody:
@@ -791,9 +824,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [office_share]
+              required: [office_share, updated_at]
               properties:
                 office_share: { $ref: '#/components/schemas/Money' }
+                updated_at: { $ref: '#/components/schemas/DateTime', description: 'من آخر استجابة للطلب؛ إن تغيّر بعدها = 409 STALE_ORDER' }
       responses:
         '200':
           description: عُدّلت الحصة
@@ -804,7 +838,21 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/OrderStateConflict' }
+        '409':
+          description: حالة الطلب لا تسمح، أو الطلب تغيّر منذ قرأته الواجهة (`STALE_ORDER`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                stale:
+                  value:
+                    message: عُدّل الطلب من جهاز آخر، حدّث الصفحة ثم أعد المحاولة.
+                    code: STALE_ORDER
+                    context: { current_updated_at: '2026-12-02T14:31:00+03:00', updated_by: { id: 3, name: سامر } }
+                transition:
+                  value: { message: 'لا يمكن تنفيذ هذا الإجراء: الطلب بحالة «ملغى».', code: INVALID_TRANSITION, context: { status: CANCELLED } }
+                locked:
+                  value: { message: الطلب محسوب في دفعة مقبوضة ولا يُعدَّل ولا يُعاد فتحه., code: ORDER_LOCKED }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   /orders/{order}/assign:
@@ -1069,6 +1117,11 @@ paths:
       description: |
         المبلغ من 1 حتى الرصيد كاملًا؛ لا تُقبل دفعة أكبر من الرصيد.
         **قاعدة القفل:** كل طلب أُغلق «تم التوصيل» قبل الدفعة يُقفل: لا تُعدَّل أجرته ولا حصته ولا يُعاد فتحه.
+        **`client_uuid` (إجباري):** UUID يولّده العميل مرة عند فتح النموذج (`crypto.randomUUID()`) ويعيد إرساله
+        نفسه مع كل إعادة محاولة (انقطاع الشبكة، ضغطة مزدوجة). أول طلب يُنشئ السجل ويعيد 201؛ أي طلب لاحق بالـ uuid
+        نفسه يعيد السجل الأول نفسه بـ 200 ولا يُنشئ شيئًا ولا يُسجَّل مرة ثانية، حتى لو اختلف باقي الحقول.
+        الطلب المرفوض (422/409) لا يحفظ شيئًا، فيبقى الـ uuid صالحًا لإعادة المحاولة.
+        لا يُخصم المبلغ من الرصيد مرتين.
       operationId: createPayment
       x-roles: [admin]
       requestBody:
@@ -1077,8 +1130,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [amount]
+              required: [client_uuid, amount]
               properties:
+                client_uuid: { type: string, format: uuid, description: يُولَّد مرة لكل نموذج ويُعاد مع إعادة المحاولة }
                 amount:
                   allOf:
                     - $ref: '#/components/schemas/Money'
@@ -1087,6 +1141,14 @@ paths:
       responses:
         '201':
           description: سُجّلت الدفعة
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainAccountDetail' }
+        '200':
+          description: الـ `client_uuid` نفسه أُرسل من قبل؛ تعود حالة الحساب نفسها دون تسجيل دفعة ثانية
           content:
             application/json:
               schema:
@@ -1723,16 +1785,21 @@ components:
             state:
               value: { message: 'لا يمكن الإسناد: الطلب بحالة «تم التوصيل»', code: INVALID_TRANSITION }
     OrderStateConflict:
-      description: الإجراء غير مسموح في حالة الطلب الحالية
+      description: |
+        الإجراء غير مسموح في حالة الطلب الحالية. الانتقالات المسموحة فقط (§2.4):
+        01 إنشاء → NEW، 02 إنشاء مع كابتن → CAPTAIN_WITH، 03 إسناد NEW → CAPTAIN_WITH،
+        04 تبديل CAPTAIN_WITH → CAPTAIN_WITH، 05 سحب CAPTAIN_WITH → NEW، 06 توصيل CAPTAIN_WITH → DELIVERED،
+        07 إلغاء NEW/CAPTAIN_WITH → CANCELLED (للمدير)، 08 إعادة فتح DELIVERED → CAPTAIN_WITH (للمدير، غير مقفل بدفعة).
+        غير ذلك = `INVALID_TRANSITION` مع الحالة الحالية في الرسالة و`context.status` و`context.transition`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           examples:
             transition:
               value:
-                message: 'لا يمكن تنفيذ هذا الإجراء: الطلب بحالة «ملغى»'
+                message: 'لا يمكن تنفيذ هذا الإجراء: الطلب بحالة «ملغى».'
                 code: INVALID_TRANSITION
-                context: { status: CANCELLED }
+                context: { status: CANCELLED, transition: deliver }
             final:
               value: { message: الطلب في حالة نهائية ولا يُعدَّل, code: ORDER_FINAL }
             locked:
@@ -1820,6 +1887,7 @@ components:
         - INVALID_TRANSITION
         - ORDER_FINAL
         - ORDER_LOCKED
+        - STALE_ORDER
         - ORDER_HAS_NO_CAPTAIN
         - SHARE_GREATER_THAN_FEE
         - CANCEL_REASON_INACTIVE
@@ -2113,8 +2181,9 @@ components:
         at: { $ref: '#/components/schemas/DateTime' }
     OrderCreateInput:
       type: object
-      required: [customer_id, address_id, body]
+      required: [client_uuid, customer_id, address_id, body]
       properties:
+        client_uuid: { type: string, format: uuid, description: يُولَّد مرة لكل نموذج ويُعاد مع إعادة المحاولة (انظر POST /orders) }
         customer_id: { type: integer }
         address_id: { type: integer }
         body: { type: string, minLength: 1, maxLength: 2000, description: نص الطلب }
@@ -2129,8 +2198,10 @@ components:
           description: الافتراضي print إن كان الكابتن متاحًا، وwhatsapp إن كان مشغولًا
     OrderUpdateInput:
       type: object
-      minProperties: 1
+      required: [updated_at]
+      minProperties: 2
       properties:
+        updated_at: { $ref: '#/components/schemas/DateTime', description: 'من آخر استجابة للطلب؛ إن تغيّر بعدها = 409 STALE_ORDER' }
         body: { type: string, minLength: 1, maxLength: 2000 }
         address_id: { type: integer, description: يحدّث نسخة نص العنوان على الطلب }
         notes: { type: [string, 'null'], maxLength: 1000 }
