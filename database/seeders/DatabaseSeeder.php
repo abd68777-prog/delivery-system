@@ -7,10 +7,14 @@ use Illuminate\Database\Seeder;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database.
+     * Initial data. Every seeder here is safe to run on each container start.
      */
     public function run(): void
     {
-        $this->call(FirstManagerSeeder::class);
+        $this->call([
+            SettingsSeeder::class,
+            CancelReasonsSeeder::class,
+            FirstManagerSeeder::class,
+        ]);
     }
 }

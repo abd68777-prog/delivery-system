@@ -82,9 +82,15 @@ FIRST_MANAGER_EMAIL=boss@example.com
 FIRST_MANAGER_NAME="اسم المدير"
 
 docker compose up -d   # بيتعمل تلقائياً عند التشغيل
-# أو يدوياً:
-docker compose exec app php artisan db:seed
 ```
+
+أو مباشرة بأمر، بدون ما تعدّل `.env` (ما في كلمة سر، الدخول عبر Clerk):
+
+```bash
+docker compose exec app php artisan app:create-admin boss@example.com --name="اسم المدير"
+```
+
+الـ seeders كمان بتضيف الإعدادات الابتدائية (§4.7) وأسباب الإلغاء الخمسة مرة وحدة، وما بتكتب فوق أي شي عدّله المدير بعدين.
 
 بعدها المدير بيضيف باقي المستخدمين من شاشة المستخدمين (إيميل + دور). أول ما يسجّل المستخدم دخول بـ Clerk بنفس الإيميل (بعد تأكيده)، حسابه بينربط تلقائياً.
 
