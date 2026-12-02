@@ -1,0 +1,893 @@
+{
+  "info": {
+    "_postman_id": "7f3e2a10-5c4b-4d8e-9a61-2b0c3d4e5f60",
+    "name": "Delivery System API v1",
+    "description": "نظام إدارة طلبات التوصيل — العقد في docs/openapi.yaml. يُولَّد من docs/postman/build.mjs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const isClerk = pm.request.url.getHost().includes('clerk');",
+          "const status = pm.response.code;",
+          "",
+          "if (!isClerk && status !== 204) {",
+          "    const path = pm.request.url.getPath();",
+          "    const body = pm.response.json();",
+          "",
+          "    if (status >= 400) {",
+          "        pm.test('[all] an error has message and code', () => {",
+          "            pm.expect(body).to.have.property('message');",
+          "            pm.expect(body).to.have.property('code');",
+          "        });",
+          "    } else if (path.endsWith('/me')) {",
+          "        pm.test('[all] /me is flat with permissions', () => {",
+          "            pm.expect(body).to.have.property('id');",
+          "            pm.expect(body.permissions).to.be.an('array');",
+          "        });",
+          "    } else if (!path.includes('/broadcasting/')) {",
+          "        pm.test('[all] a success has data', () => pm.expect(body).to.have.property('data'));",
+          "    }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "النظام",
+      "item": [
+        {
+          "name": "فحص عمل الخادم",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status ok', () => pm.expect(pm.response.json().data.status).to.equal('ok'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "المصادقة",
+      "description": "الدخول عبر Clerk: «دخول كمدير» و«دخول كموظف» يحفظان التوكن في البيئة تلقائيًا.",
+      "item": [
+        {
+          "name": "دخول كمدير",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'admin';",
+                  "const secret = pm.environment.get('clerk_secret_key');",
+                  "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                  "",
+                  "// A session id already set (production) is reused; otherwise create one.",
+                  "if (!pm.environment.get(role + '_session_id')) {",
+                  "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                  "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                  "",
+                  "    pm.sendRequest({",
+                  "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                  "        method: 'POST',",
+                  "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                  "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                  "    }, (err, res) => {",
+                  "        pm.test('Clerk created a session for the ' + role, () => {",
+                  "            pm.expect(err).to.equal(null);",
+                  "            pm.expect(res.code).to.equal(200);",
+                  "        });",
+                  "        if (!err && res.code === 200) {",
+                  "            pm.environment.set(role + '_session_id', res.json().id);",
+                  "        }",
+                  "    });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'admin';",
+                  "pm.test('Clerk returned a session token', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                  "});",
+                  "const jwt = pm.response.json().jwt;",
+                  "pm.environment.set(role + '_token', jwt);",
+                  "pm.environment.set('token', jwt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "Gets a Clerk session token (1 hour) and saves it as {{admin_token}} and {{token}}. Not an API endpoint of ours.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clerk_secret_key}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{clerk_api_url}}/sessions/{{admin_session_id}}/tokens",
+              "host": [
+                "{{clerk_api_url}}"
+              ],
+              "path": [
+                "sessions",
+                "{{admin_session_id}}",
+                "tokens"
+              ]
+            }
+          }
+        },
+        {
+          "name": "دخول كموظف",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'staff';",
+                  "const secret = pm.environment.get('clerk_secret_key');",
+                  "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                  "",
+                  "// A session id already set (production) is reused; otherwise create one.",
+                  "if (!pm.environment.get(role + '_session_id')) {",
+                  "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                  "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                  "",
+                  "    pm.sendRequest({",
+                  "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                  "        method: 'POST',",
+                  "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                  "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                  "    }, (err, res) => {",
+                  "        pm.test('Clerk created a session for the ' + role, () => {",
+                  "            pm.expect(err).to.equal(null);",
+                  "            pm.expect(res.code).to.equal(200);",
+                  "        });",
+                  "        if (!err && res.code === 200) {",
+                  "            pm.environment.set(role + '_session_id', res.json().id);",
+                  "        }",
+                  "    });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'staff';",
+                  "pm.test('Clerk returned a session token', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                  "});",
+                  "const jwt = pm.response.json().jwt;",
+                  "pm.environment.set(role + '_token', jwt);",
+                  "pm.environment.set('token', jwt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "description": "Gets a Clerk session token (1 hour) and saves it as {{staff_token}} and {{token}}. Not an API endpoint of ours.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clerk_secret_key}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{clerk_api_url}}/sessions/{{staff_session_id}}/tokens",
+              "host": [
+                "{{clerk_api_url}}"
+              ],
+              "path": [
+                "sessions",
+                "{{staff_session_id}}",
+                "tokens"
+              ]
+            }
+          }
+        },
+        {
+          "name": "المستخدم الحالي",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('me_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "مصادقة القنوات الخاصة لـ Reverb",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('has auth', () => pm.expect(pm.response.json().auth).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/broadcasting/auth",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "broadcasting",
+                "auth"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "socket_id",
+                  "value": "1234.5678"
+                },
+                {
+                  "key": "channel_name",
+                  "value": "private-App.Models.User.{{me_id}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "المستخدمون",
+      "item": [
+        {
+          "name": "قائمة المستخدمين",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('a list', () => pm.expect(pm.response.json().data).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "إضافة مستخدم",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('user_id', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"staff.{{$timestamp}}@example.com\",\n  \"role\": \"staff\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "تعديل الدور أو حالة الحساب",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "Change the role and/or activate or deactivate. Becomes PUT /users/{user} + deactivate/activate in task 11.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"staff\",\n  \"is_active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "سيناريوهات القبول",
+      "description": "تُشغَّل بالترتيب. السيناريوهات 1 و2 و4 و5 تُضاف حين تُبنى الطلبات والكباتن والمحاسبة.",
+      "item": [
+        {
+          "name": "3. الصلاحيات",
+          "description": "بتوكن الموظف كل إجراءات المدير 403 FORBIDDEN. تُضاف الإلغاء وتعديل الحصة والمحاسبة والتقارير والإعدادات مع مهامها.",
+          "item": [
+            {
+              "name": "دخول كمدير",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'admin';",
+                      "const secret = pm.environment.get('clerk_secret_key');",
+                      "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                      "",
+                      "// A session id already set (production) is reused; otherwise create one.",
+                      "if (!pm.environment.get(role + '_session_id')) {",
+                      "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                      "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                      "",
+                      "    pm.sendRequest({",
+                      "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                      "        method: 'POST',",
+                      "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                      "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                      "    }, (err, res) => {",
+                      "        pm.test('Clerk created a session for the ' + role, () => {",
+                      "            pm.expect(err).to.equal(null);",
+                      "            pm.expect(res.code).to.equal(200);",
+                      "        });",
+                      "        if (!err && res.code === 200) {",
+                      "            pm.environment.set(role + '_session_id', res.json().id);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'admin';",
+                      "pm.test('Clerk returned a session token', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                      "});",
+                      "const jwt = pm.response.json().jwt;",
+                      "pm.environment.set(role + '_token', jwt);",
+                      "pm.environment.set('token', jwt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "description": "Gets a Clerk session token (1 hour) and saves it as {{admin_token}} and {{token}}. Not an API endpoint of ours.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clerk_secret_key}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{clerk_api_url}}/sessions/{{admin_session_id}}/tokens",
+                  "host": [
+                    "{{clerk_api_url}}"
+                  ],
+                  "path": [
+                    "sessions",
+                    "{{admin_session_id}}",
+                    "tokens"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "دخول كموظف",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'staff';",
+                      "const secret = pm.environment.get('clerk_secret_key');",
+                      "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                      "",
+                      "// A session id already set (production) is reused; otherwise create one.",
+                      "if (!pm.environment.get(role + '_session_id')) {",
+                      "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                      "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                      "",
+                      "    pm.sendRequest({",
+                      "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                      "        method: 'POST',",
+                      "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                      "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                      "    }, (err, res) => {",
+                      "        pm.test('Clerk created a session for the ' + role, () => {",
+                      "            pm.expect(err).to.equal(null);",
+                      "            pm.expect(res.code).to.equal(200);",
+                      "        });",
+                      "        if (!err && res.code === 200) {",
+                      "            pm.environment.set(role + '_session_id', res.json().id);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'staff';",
+                      "pm.test('Clerk returned a session token', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                      "});",
+                      "const jwt = pm.response.json().jwt;",
+                      "pm.environment.set(role + '_token', jwt);",
+                      "pm.environment.set('token', jwt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "description": "Gets a Clerk session token (1 hour) and saves it as {{staff_token}} and {{token}}. Not an API endpoint of ours.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clerk_secret_key}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{clerk_api_url}}/sessions/{{staff_session_id}}/tokens",
+                  "host": [
+                    "{{clerk_api_url}}"
+                  ],
+                  "path": [
+                    "sessions",
+                    "{{staff_session_id}}",
+                    "tokens"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "الموظف: قائمة المستخدمين مرفوضة",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 403', () => pm.response.to.have.status(403));",
+                      "pm.test('code FORBIDDEN', () => pm.expect(pm.response.json().code).to.equal('FORBIDDEN'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "الموظف: إضافة مستخدم مرفوضة",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 403', () => pm.response.to.have.status(403));",
+                      "pm.test('code FORBIDDEN', () => pm.expect(pm.response.json().code).to.equal('FORBIDDEN'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"blocked.{{$timestamp}}@example.com\",\n  \"role\": \"staff\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "المدير: إضافة مستخدم مقبولة",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"allowed.{{$timestamp}}@example.com\",\n  \"role\": \"staff\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ Laravel 13 REST API لنظام إدارة طلبات التوصيل (DeepCode، 
 
 - **وثيقة المتطلبات** `DeepCode-Delivery-System-SRS-v1.0.pdf`: المرجع الحاكم عند أي تعارض.
 - **عقد الـ API** [docs/openapi.yaml](docs/openapi.yaml): أسماء المسارات وشكل الطلب والاستجابة ورموز الأخطاء وأحداث Reverb. أي endpoint يُبنى أو يتغيّر يُحدَّث هنا أولًا.
+- **Postman** [docs/postman/](docs/postman/): أي endpoint يُبنى أو يتغيّر يُضاف في `docs/postman/build.mjs` (الاسم = `summary` في openapi، body مثال عربي، Tests، وحفظ المعرّفات)، مع سيناريو القبول الذي صار ممكنًا، ثم `npm run postman:build`. اختبار `PostmanCollectionTest` يفشل إن نقص endpoint أو اختلف اسمه.
 - **المهام**: قاعدة «مهام الباك إند» في Notion (صفحة Delivery-System Project - backendTasks). مهمة واحدة في كل مرة، بالترتيب.
 
 ## قواعد العمل (من الوثيقة)

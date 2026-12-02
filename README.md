@@ -151,6 +151,23 @@ docker compose exec app bash
 docker compose up -d --build
 ```
 
+### Postman
+
+الـ collection والبيئتين بـ [docs/postman/](docs/postman/). استوردهم بـ Postman (Import ← الملفات الثلاثة).
+
+- **الدخول:** ما في endpoint دخول بالـ API (الدخول عبر Clerk). الطلبين «دخول كمدير» و«دخول كموظف» بياخدوا توكن من Clerk Backend API وبيحفظوه بالبيئة تلقائياً. بيحتاجوا بالبيئة:
+  - `clerk_secret_key`: مفتاح `sk_test_...` تبع **development instance**
+  - `admin_clerk_user_id` و `staff_clerk_user_id`: مستخدمين بـ Clerk، إيميلهم مؤكَّد ومضاف بالنظام (المدير بـ `app:create-admin`، والموظف من شاشة المستخدمين)
+  - بالإنتاج: حط `admin_session_id` / `staff_session_id` من جلسة حقيقية، لأنو Clerk ما بيسمح ينعمل session من الـ Backend API هناك
+- **التشغيل بـ Newman:** حط `CLERK_SECRET_KEY` و `POSTMAN_ADMIN_CLERK_USER_ID` و `POSTMAN_STAFF_CLERK_USER_ID` بـ `.env` (ما بينرفعوا)، وبعدين:
+
+```bash
+composer postman                                     # كل الـ collection
+composer postman -- --folder "سيناريوهات القبول"      # السيناريوهات بس
+```
+
+بدون `CLERK_SECRET_KEY` بيشتغل مجلد «النظام» بس. الـ collection بيتولّد من `docs/postman/build.mjs` (`npm run postman:build`).
+
 ### الاختبارات وأدوات الجودة
 
 الاختبارات بتشتغل جوا Docker على قاعدة MySQL منفصلة اسمها `delivery_testing`، وما بتلمس قاعدة التطوير أبداً (الـ tests بترفض تشتغل على أي قاعدة اسمها ما بينتهي بـ `_testing`):

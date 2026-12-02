@@ -4,7 +4,9 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "postman": "node docs/postman/run.mjs",
+        "postman:build": "node docs/postman/build.mjs"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",

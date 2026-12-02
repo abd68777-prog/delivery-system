@@ -1,0 +1,291 @@
+// Builds the Postman collection and environments in docs/postman/.
+//
+//   npm run postman:build
+//
+// Add every new endpoint here (and in docs/openapi.yaml), then rebuild.
+// tests/Feature/PostmanCollectionTest.php fails if an API route is missing.
+
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+// ─────────────────────────────── helpers ───────────────────────────────
+
+/** A function's body (between its first "{" and last "}") as Postman script lines. */
+function script(fn) {
+    const source = fn.toString();
+    const lines = source.slice(source.indexOf('{') + 1, source.lastIndexOf('}')).split('\n');
+
+    while (lines.length && !lines[0].trim()) lines.shift();
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+
+    const indent = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length));
+
+    return lines.map((l) => l.slice(indent));
+}
+
+function events({ pre, test } = {}) {
+    const list = [];
+    if (pre) list.push({ listen: 'prerequest', script: { type: 'text/javascript', exec: script(pre) } });
+    if (test) list.push({ listen: 'test', script: { type: 'text/javascript', exec: script(test) } });
+
+    return list;
+}
+
+function url(base, path, query = []) {
+    const segments = path.replace(/^\//, '').split('/');
+    const raw = `${base}/${segments.join('/')}` + (query.length ? '?' + query.map((q) => `${q.key}=${q.value}`).join('&') : '');
+
+    return { raw, host: [base], path: segments, ...(query.length ? { query } : {}) };
+}
+
+/**
+ * A request to our API.
+ *
+ * @param {string} name   Arabic, = the summary in docs/openapi.yaml
+ * @param {string} method
+ * @param {string} path   e.g. /api/v1/users/{{user_id}}
+ */
+function api(name, method, path, { body, form, auth, test, pre, description, query } = {}) {
+    const header = [{ key: 'Accept', value: 'application/json' }];
+    const request = { method, header, url: url('{{base_url}}', path, query) };
+
+    if (description) request.description = description;
+    if (auth) request.auth = auth;
+
+    if (body !== undefined) {
+        header.push({ key: 'Content-Type', value: 'application/json' });
+        request.body = { mode: 'raw', raw: JSON.stringify(body, null, 2), options: { raw: { language: 'json' } } };
+    }
+
+    if (form) {
+        request.body = { mode: 'urlencoded', urlencoded: Object.entries(form).map(([key, value]) => ({ key, value })) };
+    }
+
+    return { name, event: events({ pre, test }), request };
+}
+
+const noAuth = { type: 'noauth' };
+const bearer = (variable) => ({ type: 'bearer', bearer: [{ key: 'token', value: `{{${variable}}}`, type: 'string' }] });
+
+const folder = (name, item, description) => ({ name, ...(description ? { description } : {}), item });
+
+// ─────────────────────────────── sign in (Clerk) ───────────────────────────────
+//
+// There is no login endpoint in our API: sign-in is through Clerk.
+// These requests get a Clerk session token from Clerk's Backend API:
+//   1. POST /sessions {user_id}            (development instances only)
+//   2. POST /sessions/{id}/tokens          (a JWT valid for an hour)
+// In production, put a real session id in admin_session_id / staff_session_id
+// and step 1 is skipped.
+
+function signIn(name, role) {
+    const pre = new Function(`
+        const role = '${role}';
+        const secret = pm.environment.get('clerk_secret_key');
+        pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);
+
+        // A session id already set (production) is reused; otherwise create one.
+        if (!pm.environment.get(role + '_session_id')) {
+            const userId = pm.environment.get(role + '_clerk_user_id');
+            pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);
+
+            pm.sendRequest({
+                url: pm.environment.get('clerk_api_url') + '/sessions',
+                method: 'POST',
+                header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
+                body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },
+            }, (err, res) => {
+                pm.test('Clerk created a session for the ' + role, () => {
+                    pm.expect(err).to.equal(null);
+                    pm.expect(res.code).to.equal(200);
+                });
+                if (!err && res.code === 200) {
+                    pm.environment.set(role + '_session_id', res.json().id);
+                }
+            });
+        }
+    `);
+
+    const test = new Function(`
+        const role = '${role}';
+        pm.test('Clerk returned a session token', () => {
+            pm.response.to.have.status(200);
+            pm.expect(pm.response.json().jwt).to.be.a('string');
+        });
+        const jwt = pm.response.json().jwt;
+        pm.environment.set(role + '_token', jwt);
+        pm.environment.set('token', jwt);
+    `);
+
+    return {
+        name,
+        event: events({ pre, test }),
+        request: {
+            method: 'POST',
+            description: 'Gets a Clerk session token (1 hour) and saves it as {{' + role + '_token}} and {{token}}. Not an API endpoint of ours.',
+            header: [{ key: 'Content-Type', value: 'application/json' }],
+            auth: bearer('clerk_secret_key'),
+            body: { mode: 'raw', raw: JSON.stringify({ expires_in_seconds: 3600 }, null, 2), options: { raw: { language: 'json' } } },
+            url: url('{{clerk_api_url}}', `/sessions/{{${role}_session_id}}/tokens`),
+        },
+    };
+}
+
+// ─────────────────────────────── shared tests ───────────────────────────────
+
+const expectStatus = (status) => new Function(`pm.test('status ${status}', () => pm.response.to.have.status(${status}));`);
+
+const expectError = (status, code) => new Function(`
+    pm.test('status ${status}', () => pm.response.to.have.status(${status}));
+    pm.test('code ${code}', () => pm.expect(pm.response.json().code).to.equal('${code}'));
+`);
+
+// Runs after every request of the collection.
+const collectionTest = function () {
+    const isClerk = pm.request.url.getHost().includes('clerk');
+    const status = pm.response.code;
+
+    if (!isClerk && status !== 204) {
+        const path = pm.request.url.getPath();
+        const body = pm.response.json();
+
+        if (status >= 400) {
+            pm.test('[all] an error has message and code', () => {
+                pm.expect(body).to.have.property('message');
+                pm.expect(body).to.have.property('code');
+            });
+        } else if (path.endsWith('/me')) {
+            pm.test('[all] /me is flat with permissions', () => {
+                pm.expect(body).to.have.property('id');
+                pm.expect(body.permissions).to.be.an('array');
+            });
+        } else if (!path.includes('/broadcasting/')) {
+            pm.test('[all] a success has data', () => pm.expect(body).to.have.property('data'));
+        }
+    }
+};
+
+// ─────────────────────────────── requests ───────────────────────────────
+
+const auth = folder('المصادقة', [
+    signIn('دخول كمدير', 'admin'),
+    signIn('دخول كموظف', 'staff'),
+
+    api('المستخدم الحالي', 'GET', '/api/v1/me', {
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.environment.set('me_id', pm.response.json().id);
+        },
+    }),
+
+    api('مصادقة القنوات الخاصة لـ Reverb', 'POST', '/broadcasting/auth', {
+        form: { socket_id: '1234.5678', channel_name: 'private-App.Models.User.{{me_id}}' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('has auth', () => pm.expect(pm.response.json().auth).to.be.a('string'));
+        },
+    }),
+], 'الدخول عبر Clerk: «دخول كمدير» و«دخول كموظف» يحفظان التوكن في البيئة تلقائيًا.');
+
+const system = folder('النظام', [
+    api('فحص عمل الخادم', 'GET', '/api/v1/health', {
+        auth: noAuth,
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('status ok', () => pm.expect(pm.response.json().data.status).to.equal('ok'));
+        },
+    }),
+]);
+
+const users = folder('المستخدمون', [
+    api('قائمة المستخدمين', 'GET', '/api/v1/users', {
+        auth: bearer('admin_token'),
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('a list', () => pm.expect(pm.response.json().data).to.be.an('array'));
+        },
+    }),
+
+    api('إضافة مستخدم', 'POST', '/api/v1/users', {
+        auth: bearer('admin_token'),
+        body: { email: 'staff.{{$timestamp}}@example.com', role: 'staff' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.environment.set('user_id', pm.response.json().data.id);
+        },
+    }),
+
+    api('تعديل الدور أو حالة الحساب', 'PATCH', '/api/v1/users/{{user_id}}', {
+        auth: bearer('admin_token'),
+        description: 'Change the role and/or activate or deactivate. Becomes PUT /users/{user} + deactivate/activate in task 11.',
+        body: { role: 'staff', is_active: true },
+        test: expectStatus(200),
+    }),
+]);
+
+// ─────────────────────────────── acceptance scenarios ───────────────────────────────
+// Run in order with the Collection Runner / Newman. Each one grows as its
+// endpoints are built (orders, captains, accounting...).
+
+const scenarios = folder('سيناريوهات القبول', [
+    folder('3. الصلاحيات', [
+        signIn('دخول كمدير', 'admin'),
+        signIn('دخول كموظف', 'staff'),
+        api('الموظف: قائمة المستخدمين مرفوضة', 'GET', '/api/v1/users', {
+            auth: bearer('staff_token'),
+            test: expectError(403, 'FORBIDDEN'),
+        }),
+        api('الموظف: إضافة مستخدم مرفوضة', 'POST', '/api/v1/users', {
+            auth: bearer('staff_token'),
+            body: { email: 'blocked.{{$timestamp}}@example.com', role: 'staff' },
+            test: expectError(403, 'FORBIDDEN'),
+        }),
+        api('المدير: إضافة مستخدم مقبولة', 'POST', '/api/v1/users', {
+            auth: bearer('admin_token'),
+            body: { email: 'allowed.{{$timestamp}}@example.com', role: 'staff' },
+            test: expectStatus(201),
+        }),
+    ], 'بتوكن الموظف كل إجراءات المدير 403 FORBIDDEN. تُضاف الإلغاء وتعديل الحصة والمحاسبة والتقارير والإعدادات مع مهامها.'),
+], 'تُشغَّل بالترتيب. السيناريوهات 1 و2 و4 و5 تُضاف حين تُبنى الطلبات والكباتن والمحاسبة.');
+
+// ─────────────────────────────── write ───────────────────────────────
+
+const collection = {
+    info: {
+        _postman_id: '7f3e2a10-5c4b-4d8e-9a61-2b0c3d4e5f60',
+        name: 'Delivery System API v1',
+        description: 'نظام إدارة طلبات التوصيل — العقد في docs/openapi.yaml. يُولَّد من docs/postman/build.mjs.',
+        schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+    },
+    auth: bearer('token'),
+    event: events({ test: collectionTest }),
+    item: [system, auth, users, scenarios],
+};
+
+const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
+const saved = ['me_id', 'user_id'];
+
+function environment(id, name, baseUrl) {
+    return {
+        id,
+        name,
+        values: [
+            { key: 'base_url', value: baseUrl, type: 'default', enabled: true },
+            { key: 'clerk_api_url', value: 'https://api.clerk.com/v1', type: 'default', enabled: true },
+            ...secrets.map((key) => ({ key, value: '', type: 'secret', enabled: true })),
+            ...saved.map((key) => ({ key, value: '', type: 'default', enabled: true })),
+        ],
+        _postman_variable_scope: 'environment',
+    };
+}
+
+const write = (file, data) => writeFileSync(join(here, file), JSON.stringify(data, null, 2) + '\n');
+
+write('delivery-system.postman_collection.json', collection);
+write('local.postman_environment.json', environment('2c1d0e9f-8b7a-4c6d-9e5f-1a2b3c4d5e01', 'Local', 'http://localhost:8000'));
+write('production.postman_environment.json', environment('2c1d0e9f-8b7a-4c6d-9e5f-1a2b3c4d5e02', 'Production', 'https://example.com'));
+
+console.log('Postman collection and environments written to docs/postman/');
