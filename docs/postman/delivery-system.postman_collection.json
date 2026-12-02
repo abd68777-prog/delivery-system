@@ -421,6 +421,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('not signed in yet', () => pm.expect(pm.response.json().data.has_signed_in).to.equal(false));",
                   "pm.environment.set('user_id', pm.response.json().data.id);"
                 ]
               }
@@ -449,6 +450,7 @@
                 "users"
               ]
             },
+            "description": "لا كلمة مرور: المستخدم يدخل عبر Clerk بهذا الإيميل.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -461,7 +463,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"staff.{{$timestamp}}@example.com\",\n  \"role\": \"staff\"\n}",
+              "raw": "{\n  \"email\": \"staff.{{$timestamp}}@example.com\",\n  \"role\": \"staff\",\n  \"name\": \"سامر الموظف\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -471,20 +473,21 @@
           }
         },
         {
-          "name": "تعديل الدور أو حالة الحساب",
+          "name": "تعديل الاسم والدور",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('name changed', () => pm.expect(pm.response.json().data.name).to.equal('سامر'));"
                 ]
               }
             }
           ],
           "request": {
-            "method": "PATCH",
+            "method": "PUT",
             "header": [
               {
                 "key": "Accept",
@@ -507,7 +510,6 @@
                 "{{user_id}}"
               ]
             },
-            "description": "Change the role and/or activate or deactivate. Becomes PUT /users/{user} + deactivate/activate in task 11.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -520,12 +522,106 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"role\": \"staff\",\n  \"is_active\": true\n}",
+              "raw": "{\n  \"role\": \"staff\",\n  \"name\": \"سامر\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
+            }
+          }
+        },
+        {
+          "name": "إيقاف حساب",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('inactive', () => pm.expect(pm.response.json().data.is_active).to.equal(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users/{{user_id}}/deactivate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{user_id}}",
+                "deactivate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "إعادة تفعيل حساب",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('active', () => pm.expect(pm.response.json().data.is_active).to.equal(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users/{{user_id}}/activate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{user_id}}",
+                "activate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
             }
           }
         }
@@ -836,7 +932,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('status 201', () => pm.response.to.have.status(201));"
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('user_id', pm.response.json().data.id);"
                     ]
                   }
                 }
@@ -882,6 +979,53 @@
                       "language": "json"
                     }
                   }
+                }
+              }
+            },
+            {
+              "name": "الموظف: إيقاف حساب مرفوض",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 403', () => pm.response.to.have.status(403));",
+                      "pm.test('code FORBIDDEN', () => pm.expect(pm.response.json().code).to.equal('FORBIDDEN'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/users/{{user_id}}/deactivate",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users",
+                    "{{user_id}}",
+                    "deactivate"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               }
             }

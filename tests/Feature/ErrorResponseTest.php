@@ -74,7 +74,7 @@ class ErrorResponseTest extends TestCase
         $admin = User::factory()->admin()->linked()->create();
 
         $this->actingAsClerkUser($admin)
-            ->patchJson('/api/v1/users/999999', ['role' => 'staff'])
+            ->putJson('/api/v1/users/999999', ['role' => 'staff'])
             ->assertStatus(404)
             ->assertExactJson(['message' => __('errors.NOT_FOUND'), 'code' => 'NOT_FOUND']);
 

@@ -11,6 +11,11 @@ Route::prefix('v1')->group(function () {
     Route::middleware('auth:clerk')->group(function () {
         Route::get('me', MeController::class)->name('me');
 
-        Route::apiResource('users', UserController::class)->only(['index', 'store', 'update']);
+        // Users (admin only, SRS §4.3)
+        Route::get('users', [UserController::class, 'index'])->name('users.index');
+        Route::post('users', [UserController::class, 'store'])->name('users.store');
+        Route::put('users/{user}', [UserController::class, 'update'])->name('users.update');
+        Route::post('users/{user}/deactivate', [UserController::class, 'deactivate'])->name('users.deactivate');
+        Route::post('users/{user}/activate', [UserController::class, 'activate'])->name('users.activate');
     });
 });

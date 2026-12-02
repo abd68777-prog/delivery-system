@@ -25,3 +25,9 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Postman local workspace files (the repo source is docs/postman/build.mjs -> *.json)
+/.postman/
+/postman/
+/docs/postman/Delivery System API v1/
+/docs/postman/*.environment.yaml

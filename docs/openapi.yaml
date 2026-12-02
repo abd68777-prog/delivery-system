@@ -1448,15 +1448,17 @@ paths:
       - $ref: '#/components/parameters/UserId'
     put:
       tags: [المستخدمون]
-      summary: تعديل الاسم واسم المستخدم والدور
-      description: لا يُخفَّض دور آخر مدير فعّال.
+      summary: تعديل الاسم والدور
+      description: |
+        لا يُخفَّض دور آخر مدير فعّال (`LAST_ACTIVE_ADMIN`). الإيميل لا يُعدَّل لأنه ما يربط المستخدم بحسابه
+        في Clerk؛ لتغييره يُوقف المستخدم ويُضاف الإيميل الجديد. التفعيل والإيقاف لهما endpoints خاصة.
       operationId: updateUser
       x-roles: [admin]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/UserInput' }
+            schema: { $ref: '#/components/schemas/UserUpdateInput' }
       responses:
         '200':
           description: عُدّل
@@ -1477,8 +1479,9 @@ paths:
       tags: [المستخدمون]
       summary: إيقاف حساب
       description: |
-        يخرج الحساب من النظام فورًا على كل الأجهزة (إبطال التوكنات + حدث `user.deactivated`).
-        لا يُوقف آخر حساب مدير فعّال، ولا يوقف المدير حسابه بنفسه.
+        يخرج الحساب من النظام فورًا على كل الأجهزة: الخادم يرفض أي طلب بعده بـ `ACCOUNT_INACTIVE` حتى لو كان
+        توكن Clerk صالحًا (وحدث `user.deactivated` يُضاف مع Reverb). لا يُوقف آخر حساب مدير فعّال
+        (`LAST_ACTIVE_ADMIN`)، ولا يوقف المدير حسابه بنفسه (`SELF_DEACTIVATION`). إيقاف حساب موقوف لا يغيّر شيئًا.
       operationId: deactivateUser
       x-roles: [admin]
       responses:
@@ -1798,10 +1801,17 @@ components:
     UserInput:
       type: object
       required: [email, role]
-      description: لا كلمة مرور؛ المستخدم يدخل عبر Clerk بهذا الإيميل.
+      description: لا كلمة مرور؛ المستخدم يدخل عبر Clerk بهذا الإيميل. الاسم اختياري ويُملأ من Clerk عند أول دخول إن بقي فارغًا.
       properties:
         email: { type: string, format: email, maxLength: 255 }
         role: { $ref: '#/components/schemas/Role' }
+        name: { type: [string, 'null'], maxLength: 100 }
+    UserUpdateInput:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: '#/components/schemas/Role' }
+        name: { type: [string, 'null'], maxLength: 100 }
     Me:
       type: object
       description: |

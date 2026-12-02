@@ -73,13 +73,17 @@ class ActivityLogger
      */
     public function logChanges(Model $entity, ActivityEvent $event = ActivityEvent::Updated): ?ActivityLog
     {
-        $after = $this->withoutIgnored($entity->getChanges());
+        $changed = array_keys($this->withoutIgnored($entity->getChanges()));
 
-        if ($after === []) {
+        if ($changed === []) {
             return null;
         }
 
-        $before = array_intersect_key($entity->getPrevious(), $after);
+        // Cast values on both sides (true, not 1; "staff", not an enum object),
+        // whatever the database driver returned.
+        $previous = (clone $entity)->setRawAttributes($entity->getPrevious() + $entity->getAttributes());
+        $before = array_intersect_key($previous->attributesToArray(), array_flip($changed));
+        $after = array_intersect_key($entity->attributesToArray(), array_flip($changed));
 
         return $this->log($entity, $event, $before, $after);
     }

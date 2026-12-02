@@ -211,18 +211,38 @@ const users = folder('المستخدمون', [
 
     api('إضافة مستخدم', 'POST', '/api/v1/users', {
         auth: bearer('admin_token'),
-        body: { email: 'staff.{{$timestamp}}@example.com', role: 'staff' },
+        description: 'لا كلمة مرور: المستخدم يدخل عبر Clerk بهذا الإيميل.',
+        body: { email: 'staff.{{$timestamp}}@example.com', role: 'staff', name: 'سامر الموظف' },
         test() {
             pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.test('not signed in yet', () => pm.expect(pm.response.json().data.has_signed_in).to.equal(false));
             pm.environment.set('user_id', pm.response.json().data.id);
         },
     }),
 
-    api('تعديل الدور أو حالة الحساب', 'PATCH', '/api/v1/users/{{user_id}}', {
+    api('تعديل الاسم والدور', 'PUT', '/api/v1/users/{{user_id}}', {
         auth: bearer('admin_token'),
-        description: 'Change the role and/or activate or deactivate. Becomes PUT /users/{user} + deactivate/activate in task 11.',
-        body: { role: 'staff', is_active: true },
-        test: expectStatus(200),
+        body: { role: 'staff', name: 'سامر' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('name changed', () => pm.expect(pm.response.json().data.name).to.equal('سامر'));
+        },
+    }),
+
+    api('إيقاف حساب', 'POST', '/api/v1/users/{{user_id}}/deactivate', {
+        auth: bearer('admin_token'),
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('inactive', () => pm.expect(pm.response.json().data.is_active).to.equal(false));
+        },
+    }),
+
+    api('إعادة تفعيل حساب', 'POST', '/api/v1/users/{{user_id}}/activate', {
+        auth: bearer('admin_token'),
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('active', () => pm.expect(pm.response.json().data.is_active).to.equal(true));
+        },
     }),
 ]);
 
@@ -246,7 +266,14 @@ const scenarios = folder('سيناريوهات القبول', [
         api('المدير: إضافة مستخدم مقبولة', 'POST', '/api/v1/users', {
             auth: bearer('admin_token'),
             body: { email: 'allowed.{{$timestamp}}@example.com', role: 'staff' },
-            test: expectStatus(201),
+            test() {
+                pm.test('status 201', () => pm.response.to.have.status(201));
+                pm.environment.set('user_id', pm.response.json().data.id);
+            },
+        }),
+        api('الموظف: إيقاف حساب مرفوض', 'POST', '/api/v1/users/{{user_id}}/deactivate', {
+            auth: bearer('staff_token'),
+            test: expectError(403, 'FORBIDDEN'),
         }),
     ], 'بتوكن الموظف كل إجراءات المدير 403 FORBIDDEN. تُضاف الإلغاء وتعديل الحصة والمحاسبة والتقارير والإعدادات مع مهامها.'),
 ], 'تُشغَّل بالترتيب. السيناريوهات 1 و2 و4 و5 تُضاف حين تُبنى الطلبات والكباتن والمحاسبة.');
