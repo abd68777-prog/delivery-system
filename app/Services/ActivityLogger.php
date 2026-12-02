@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ActivityEvent;
+use App\Enums\EntityType;
+use App\Models\ActivityLog;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use LogicException;
+
+/**
+ * Writes the activity log (SRS §4.8): every change with who did it and when,
+ * both taken from the server. Must be called inside the same database
+ * transaction that changes the data, so the change and its log entry are
+ * saved together or not at all:
+ *
+ *     DB::transaction(function () use ($order, $logger) {
+ *         $order->update([...]);
+ *         $logger->logChanges($order);
+ *     });
+ */
+class ActivityLogger
+{
+    /**
+     * Fields that never go into before/after.
+     */
+    private const IGNORED = ['created_at', 'updated_at'];
+
+    /**
+     * Log an event on a model. before/after should hold only the changed fields.
+     *
+     * @param  array<string, mixed>|null  $before
+     * @param  array<string, mixed>|null  $after
+     */
+    public function log(Model $entity, ActivityEvent $event, ?array $before = null, ?array $after = null): ActivityLog
+    {
+        $type = $this->entityTypeOf($entity);
+
+        return $this->write(
+            $type,
+            (int) $entity->getKey(),
+            $event,
+            $before,
+            $after,
+            $type === EntityType::Order ? $entity->getAttribute('number') : null,
+        );
+    }
+
+    /**
+     * Log a change that is not a single model, e.g. the settings screen.
+     *
+     * @param  array<string, mixed>|null  $before
+     * @param  array<string, mixed>|null  $after
+     */
+    public function logFor(EntityType $type, ?int $entityId, ActivityEvent $event, ?array $before = null, ?array $after = null, ?int $orderNumber = null): ActivityLog
+    {
+        return $this->write($type, $entityId, $event, $before, $after, $orderNumber);
+    }
+
+    /**
+     * Log a newly created model with its attributes.
+     */
+    public function logCreated(Model $entity): ActivityLog
+    {
+        return $this->log($entity, ActivityEvent::Created, null, $this->withoutIgnored($entity->attributesToArray()));
+    }
+
+    /**
+     * Log the fields a model's last save() changed: before and after hold only those.
+     * Returns null when nothing changed.
+     */
+    public function logChanges(Model $entity, ActivityEvent $event = ActivityEvent::Updated): ?ActivityLog
+    {
+        $after = $this->withoutIgnored($entity->getChanges());
+
+        if ($after === []) {
+            return null;
+        }
+
+        $before = array_intersect_key($entity->getPrevious(), $after);
+
+        return $this->log($entity, $event, $before, $after);
+    }
+
+    /**
+     * Keep only the keys whose values differ between before and after.
+     *
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    public static function diff(array $before, array $after): array
+    {
+        $changed = array_keys(array_filter(
+            $after + array_fill_keys(array_keys($before), null),
+            fn ($value, $key) => ($before[$key] ?? null) !== $value,
+            ARRAY_FILTER_USE_BOTH,
+        ));
+
+        return [
+            array_intersect_key($before, array_flip($changed)),
+            array_intersect_key($after, array_flip($changed)),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $before
+     * @param  array<string, mixed>|null  $after
+     */
+    private function write(EntityType $type, ?int $entityId, ActivityEvent $event, ?array $before, ?array $after, mixed $orderNumber): ActivityLog
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('ActivityLogger must be called inside the database transaction that changes the data.');
+        }
+
+        return ActivityLog::create([
+            'entity_type' => $type,
+            'entity_id' => $entityId,
+            'order_number' => is_numeric($orderNumber) ? (int) $orderNumber : null,
+            'event' => $event,
+            'before' => $before === [] ? null : $before,
+            'after' => $after === [] ? null : $after,
+            'user_id' => Auth::id(), // null for system actions
+        ]);
+    }
+
+    private function entityTypeOf(Model $entity): EntityType
+    {
+        return EntityType::tryFrom($entity->getMorphClass())
+            ?? throw new LogicException('No activity log entity type for '.$entity::class.'; add it to the morph map in AppServiceProvider.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>
+     */
+    private function withoutIgnored(array $attributes): array
+    {
+        return array_diff_key($attributes, array_flip(self::IGNORED));
+    }
+}

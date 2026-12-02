@@ -2331,6 +2331,7 @@ components:
       enum: [order, customer, address, captain, absence, payment, settings, cancel_reason, user]
     ActivityEvent:
       type: string
+      description: تغيير إعداد أو حساب يُسجَّل updated. المصادقة عبر Clerk، لذلك أُزيل password_set وlogin_locked.
       enum:
         - created
         - updated
@@ -2348,8 +2349,6 @@ components:
         - present
         - deactivated
         - activated
-        - password_set
-        - login_locked
     ActivityLog:
       type: object
       properties:
