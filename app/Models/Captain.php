@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property bool $is_active
  * @property Carbon|null $last_freed_at
  * @property int|null $open_orders_count Only with withOpenOrdersCount().
+ * @property int|null $queue_position Not stored: set by CaptainStatusService::inQueueOrder().
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */

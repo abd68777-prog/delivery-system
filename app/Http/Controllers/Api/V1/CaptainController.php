@@ -52,7 +52,21 @@ class CaptainController extends Controller
             ->orderBy('name')
             ->get();
 
+        // Number the queue (available captains) when the whole list is shown.
+        if ($search === '') {
+            $this->statuses->inQueueOrder($captains);
+        }
+
         return CaptainResource::collection($captains);
+    }
+
+    /**
+     * The assignment picker: available captains in queue order, then busy,
+     * then full (selectable=false). No absent or deactivated captain.
+     */
+    public function selectable(): AnonymousResourceCollection
+    {
+        return CaptainResource::collection($this->statuses->selectable());
     }
 
     public function store(CaptainRequest $request): JsonResponse

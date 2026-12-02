@@ -1431,6 +1431,45 @@
           }
         },
         {
+          "name": "قائمة اختيار الكابتن للإسناد",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json().data;",
+                  "pm.test('no absent or inactive', () => data.forEach((c) => pm.expect(c.status).to.be.oneOf(['available', 'busy', 'full'])));",
+                  "pm.test('available numbered 1, 2, 3...', () => data.filter((c) => c.status === 'available').forEach((c, i) => pm.expect(c.queue_position).to.equal(i + 1)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/captains/selectable",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "captains",
+                "selectable"
+              ]
+            },
+            "description": "المتاحون بالدور (queue_position)، ثم المشغولون، ثم الممتلئون مقفلين. بلا الغائبين والموقوفين."
+          }
+        },
+        {
           "name": "إضافة كابتن",
           "event": [
             {

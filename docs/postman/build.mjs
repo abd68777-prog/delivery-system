@@ -402,6 +402,16 @@ const captains = folder('الكباتن', [
         },
     }),
 
+    api('قائمة اختيار الكابتن للإسناد', 'GET', '/api/v1/captains/selectable', {
+        description: 'المتاحون بالدور (queue_position)، ثم المشغولون، ثم الممتلئون مقفلين. بلا الغائبين والموقوفين.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const data = pm.response.json().data;
+            pm.test('no absent or inactive', () => data.forEach((c) => pm.expect(c.status).to.be.oneOf(['available', 'busy', 'full'])));
+            pm.test('available numbered 1, 2, 3...', () => data.filter((c) => c.status === 'available').forEach((c, i) => pm.expect(c.queue_position).to.equal(i + 1)));
+        },
+    }),
+
     api('إضافة كابتن', 'POST', '/api/v1/captains', {
         auth: bearer('admin_token'),
         description: 'للمدير. الكابتن الجديد حاضر ومتاح مباشرة. رقم مسجّل = 409 CAPTAIN_MOBILE_TAKEN.',

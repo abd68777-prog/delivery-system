@@ -14,8 +14,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * A captain with the computed status (openapi: CaptainWithStatus). Load it
  * with CaptainStatusService::withStatusData() / load().
  *
- * The balance (admin only) is added with the accounting task; the queue
- * position of available captains with task 18.
+ * The balance (admin only) is added with the accounting task. queue_position
+ * is set when the list went through CaptainStatusService::inQueueOrder().
  *
  * @mixin Captain
  */
@@ -40,8 +40,8 @@ class CaptainResource extends JsonResource
             'status' => $status,
             'open_orders_count' => $statuses->openOrdersCount($this->resource),
             'selectable' => $statuses->isSelectable($this->resource),
-            'queue_position' => null,
-            'waiting_since' => $status === CaptainStatus::Available ? $this->last_freed_at : null,
+            'queue_position' => $this->resource->queue_position,
+            'waiting_since' => $status === CaptainStatus::Available ? $statuses->waitingSince($this->resource) : null,
             'current_orders' => $this->resource->openOrders->map(fn (Order $order) => [
                 'id' => $order->id,
                 'number' => $order->number,

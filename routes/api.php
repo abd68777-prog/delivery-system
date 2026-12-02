@@ -49,6 +49,7 @@ Route::prefix('v1')->group(function () {
         // Captains: both roles read, the admin manages. No delete.
         Route::get('captains', [CaptainController::class, 'index'])->name('captains.index');
         Route::post('captains', [CaptainController::class, 'store'])->name('captains.store');
+        Route::get('captains/selectable', [CaptainController::class, 'selectable'])->name('captains.selectable');
         Route::get('captains/{captain}', [CaptainController::class, 'show'])->whereNumber('captain')->name('captains.show');
         Route::put('captains/{captain}', [CaptainController::class, 'update'])->whereNumber('captain')->name('captains.update');
         Route::post('captains/{captain}/deactivate', [CaptainController::class, 'deactivate'])->name('captains.deactivate');

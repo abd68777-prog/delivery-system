@@ -476,9 +476,10 @@ paths:
       tags: [الكباتن]
       summary: قائمة اختيار الكابتن للإسناد
       description: |
-        مرتبة (§3.3، §3.4): المتاحون حسب الدور (الأطول انتظارًا منذ آخر تحرّر أولًا)،
-        ثم المشغولون مع عدد طلباتهم وعنوان طلبهم الحالي، ثم الممتلئون (`selectable=false`).
-        الغائبون والموقوفون لا يظهرون.
+        للدورين. مرتبة (§3.3، §3.4): المتاحون حسب الدور (الأطول انتظارًا منذ آخر تحرّر أولًا، و`queue_position` 1، 2، 3...)،
+        ثم المشغولون (الأقل طلبات أولًا) مع عدد طلباتهم وعنوان طلبهم الحالي في `current_orders`، ثم الممتلئون (`selectable=false`).
+        الغائبون والموقوفون لا يظهرون. الكابتن الذي لم يُسند له طلب بعد ينتظر منذ إضافته.
+        يتحرّر الكابتن (`last_freed_at`) حين يُغلق آخر طلب مفتوح معه (توصيل، إلغاء، سحب، تبديل).
       operationId: listSelectableCaptains
       responses:
         '200':
@@ -491,6 +492,7 @@ paths:
                   data:
                     type: array
                     items: { $ref: '#/components/schemas/CaptainWithStatus' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
 
   /captains/{captain}:
     parameters:
@@ -1965,8 +1967,8 @@ components:
             status: { $ref: '#/components/schemas/CaptainStatus' }
             open_orders_count: { type: integer }
             selectable: { type: boolean, description: يمكن اختياره للإسناد الآن }
-            queue_position: { type: [integer, 'null'], description: الترتيب في الدور للمتاحين (null حتى مهمة ترتيب الدور) }
-            waiting_since: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: منذ آخر تحرّر }
+            queue_position: { type: [integer, 'null'], description: 'الترتيب في الدور للمتاحين (1 = التالي)؛ null لغيرهم، ولقائمة /captains مع بحث q' }
+            waiting_since: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: للمتاحين فقط؛ منذ آخر تحرّر، أو منذ الإضافة إن لم يُسند له طلب }
             current_orders:
               type: array
               description: طلباته المفتوحة (لرسالة تأكيد الكابتن المشغول)
