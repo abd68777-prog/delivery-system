@@ -25,7 +25,7 @@ class ClerkAuthenticationTest extends TestCase
     #[Test]
     public function me_returns_the_signed_in_user(): void
     {
-        $user = User::factory()->linked('user_abc')->create([
+        $user = User::factory()->admin()->linked('user_abc')->create([
             'name' => 'سارة',
             'email' => 'sara@example.com',
         ]);
@@ -37,7 +37,7 @@ class ClerkAuthenticationTest extends TestCase
                 'id' => $user->id,
                 'name' => 'سارة',
                 'email' => 'sara@example.com',
-                'role' => 'manager',
+                'role' => 'admin',
             ]);
     }
 
@@ -243,7 +243,7 @@ class ClerkAuthenticationTest extends TestCase
     public function responses_carry_the_server_time(): void
     {
         $this->travelTo('2026-12-02 10:30:00');
-        $user = User::factory()->linked()->create(['role' => UserRole::Manager]);
+        $user = User::factory()->linked()->create(['role' => UserRole::Admin]);
 
         $this->actingAsClerkUser($user)->getJson('/api/v1/me')
             ->assertHeader('X-Server-Time', now()->toIso8601String());

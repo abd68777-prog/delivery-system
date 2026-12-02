@@ -25,7 +25,7 @@ class FirstManagerSeederTest extends TestCase
 
         $manager = User::query()->sole();
         $this->assertSame('boss@example.com', $manager->email);
-        $this->assertSame(UserRole::Manager, $manager->role);
+        $this->assertSame(UserRole::Admin, $manager->role);
         $this->assertTrue($manager->is_active);
         $this->assertNull($manager->clerk_id);
     }

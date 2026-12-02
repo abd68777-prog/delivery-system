@@ -1,0 +1,2395 @@
+openapi: 3.1.0
+info:
+  title: Delivery System API — نظام إدارة طلبات التوصيل
+  version: 1.0.0
+  description: |
+    واجهة REST موحّدة للمرحلة الأولى من نظام إدارة طلبات التوصيل (DeepCode).
+    تخدم لوحة التحكم اليوم، وتطبيقي الكابتن والزبون لاحقًا.
+
+    **المرجع الحاكم:** `DeepCode-Delivery-System-SRS-v1.0.pdf`، وما يرد فيه يحكم هذا الملف عند أي تعارض.
+
+    ## قواعد عامة
+    - كل المبالغ **أعداد صحيحة بالليرة السورية الجديدة** وحدها، بلا كسور (§2.7).
+    - كل الأوقات من ساعة الخادم بتوقيت دمشق (`Asia/Damascus`)، بصيغة ISO-8601 مع الإزاحة.
+    - **يوم العمل** يبدأ الساعة 06:00 (قابل للتعديل من الإعدادات)، لا عند منتصف الليل. كل فلاتر `from`/`to`
+      في التقارير والقوائم تُفسَّر أيام عمل: الطلب الساعة 02:00 يتبع يوم العمل السابق.
+    - رقم الموبايل يُوحَّد على الخادم: `+963` و`00963` و`963` تصبح `09…` (§2.1).
+    - الصلاحيات تُفحص على الخادم. العمليات المعلَّمة بـ `x-roles: [admin]` تعيد 403 للموظف.
+    - كل عملية تغيّر بيانات تُسجَّل في سجل العمليات (إضافة فقط).
+    - لا يُحذف طلب ولا كابتن ولا دفعة أبدًا: لا توجد endpoints حذف لها.
+
+    ## شكل الاستجابة
+    - النجاح: `{ "data": ..., "meta": ... }` — `meta` للقوائم المرقّمة فقط.
+    - الخطأ: `{ "message": "...", "code": "...", "errors": {...}, "context": {...} }`.
+      `message` عربية تقول السبب والمطلوب، و`code` ثابت تعتمد عليه الواجهة.
+
+    ## التحديث اللحظي (Laravel Reverb)
+    انظر قسم `x-realtime` في آخر الملف للقنوات والأحداث. عند انقطاع الاتصال اللحظي تستدعي الواجهة
+    `GET /dashboard` كل 30 ثانية حتى يعود، ثم تجلب الحالة كاملة (§3.5).
+  contact:
+    name: DeepCode — دمشق، سوريا
+
+servers:
+  - url: https://{domain}/api/v1
+    description: الإنتاج (دومين العميل)
+    variables:
+      domain:
+        default: example.com
+  - url: http://localhost:8000/api/v1
+    description: التطوير المحلي
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: النظام
+  - name: المصادقة
+    description: §4.3
+  - name: اللوحة الرئيسية
+    description: §5.1 شاشة 02، §6
+  - name: الزبائن
+    description: §2.1، شاشات 06 و07
+  - name: العناوين
+    description: §2.1
+  - name: الكباتن
+    description: §3، شاشات 08 و09
+  - name: الطلبات
+    description: §2، شاشات 03 و04 و05
+  - name: الفاتورة
+    description: §2.6
+  - name: المحاسبة
+    description: §4.5، شاشة 10 — للمدير فقط
+  - name: التقارير
+    description: §4.6، شاشة 11 — للمدير فقط
+  - name: الإعدادات
+    description: §4.7، شاشة 12
+  - name: المستخدمون
+    description: §4.3، شاشة 13 — للمدير فقط
+  - name: سجل العمليات
+    description: §4.8، شاشة 14 — للمدير فقط
+
+paths:
+
+  # ───────────────────────────── النظام ─────────────────────────────
+  /health:
+    get:
+      tags: [النظام]
+      summary: فحص عمل الخادم
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: الخادم يعمل
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status: { type: string, example: ok }
+                      server_time: { $ref: '#/components/schemas/DateTime' }
+
+  /search:
+    get:
+      tags: [النظام]
+      summary: البحث السريع برقم الطلب أو رقم الموبايل
+      description: شريط البحث أعلى كل الشاشات (§5.2). رقم قصير يُعامل رقم طلب، ورقم موبايل يُوحَّد ثم يُبحث به.
+      operationId: quickSearch
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: النتائج
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      orders:
+                        type: array
+                        items: { $ref: '#/components/schemas/OrderListItem' }
+                      customers:
+                        type: array
+                        items: { $ref: '#/components/schemas/Customer' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  # ───────────────────────────── المصادقة ─────────────────────────────
+  /auth/login:
+    post:
+      tags: [المصادقة]
+      summary: الدخول باسم المستخدم وكلمة المرور
+      description: |
+        يعيد توكن Sanctum يبقى صالحًا حتى الخروج.
+        بعد 5 محاولات خاطئة يُقفل الحساب 15 دقيقة (`ACCOUNT_LOCKED` مع `context.locked_until`).
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, example: staff1 }
+                password: { type: string, format: password }
+                device_name: { type: string, description: اسم الجهاز لتمييز التوكن, example: office-laptop }
+      responses:
+        '200':
+          description: تم الدخول
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      token: { type: string }
+                      user: { $ref: '#/components/schemas/Me' }
+        '401':
+          description: بيانات دخول خاطئة
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { message: اسم المستخدم أو كلمة المرور غير صحيحة, code: INVALID_CREDENTIALS }
+        '423':
+          description: الحساب مقفل مؤقتًا أو موقوف
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                locked:
+                  value:
+                    message: الحساب مقفل بعد 5 محاولات خاطئة، حاول بعد 15 دقيقة
+                    code: ACCOUNT_LOCKED
+                    context: { locked_until: '2026-12-02T16:45:00+03:00' }
+                inactive:
+                  value: { message: هذا الحساب موقوف، راجع المدير, code: ACCOUNT_INACTIVE }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /auth/logout:
+    post:
+      tags: [المصادقة]
+      summary: الخروج وإبطال التوكن الحالي
+      operationId: logout
+      responses:
+        '204': { description: تم الخروج }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /auth/me:
+    get:
+      tags: [المصادقة]
+      summary: المستخدم الحالي وصلاحياته
+      description: تستخدمه الواجهة لإخفاء ما لا يخص الموظف كليًا (لا مقفلًا ولا باهتًا).
+      operationId: me
+      responses:
+        '200':
+          description: المستخدم الحالي
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /broadcasting/auth:
+    post:
+      tags: [المصادقة]
+      summary: مصادقة القنوات الخاصة لـ Reverb
+      description: يستدعيه Laravel Echo تلقائيًا بالتوكن نفسه. المسار خارج البادئة `/api/v1` إن أُعدّ افتراضيًا؛ يُوثَّق المسار الفعلي عند التنفيذ.
+      operationId: broadcastingAuth
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [socket_id, channel_name]
+              properties:
+                socket_id: { type: string }
+                channel_name: { type: string, example: private-office }
+      responses:
+        '200': { description: تم التوثيق }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ───────────────────────────── اللوحة الرئيسية ─────────────────────────────
+  /dashboard:
+    get:
+      tags: [اللوحة الرئيسية]
+      summary: حالة لوحة التشغيل كاملة في طلب واحد
+      description: |
+        قائمة الانتظار، ولوحة الكباتن، وعدادات طلبات يوم العمل الحالي.
+        هو نفسه ما يُستدعى كل 30 ثانية عند انقطاع التحديث اللحظي.
+      operationId: getDashboard
+      responses:
+        '200':
+          description: الحالة الحالية
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Dashboard' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  # ───────────────────────────── الزبائن ─────────────────────────────
+  /customers:
+    get:
+      tags: [الزبائن]
+      summary: قائمة الزبائن مع بحث بالاسم أو الرقم
+      operationId: listCustomers
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+          description: جزء من الاسم أو رقم الموبايل
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: القائمة
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Customer' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      tags: [الزبائن]
+      summary: إضافة زبون
+      description: الاسم إجباري ولو كان لقبًا. الموبايل يُوحَّد ويجب أن يكون فريدًا.
+      operationId: createCustomer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerInput' }
+      responses:
+        '201':
+          description: أُضيف الزبون
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CustomerDetail' }
+        '409':
+          description: الرقم مسجّل لزبون آخر
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                message: هذا الرقم مسجّل للزبون «أبو أحمد»
+                code: MOBILE_TAKEN
+                context: { customer_id: 12 }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /customers/lookup:
+    get:
+      tags: [الزبائن]
+      summary: البحث عن زبون برقم الموبايل (شاشة الطلب الجديد)
+      description: |
+        الخطوة الأولى في الطلب الجديد. يُعاد الزبون مع عناوينه الظاهرة مرتبة بآخر استخدام،
+        أو 404 فتُظهر الواجهة حقل الاسم. المطلوب: أقل من ثانية (§7).
+      operationId: lookupCustomer
+      parameters:
+        - name: mobile
+          in: query
+          required: true
+          schema: { type: string, example: '+963 944 123 456' }
+      responses:
+        '200':
+          description: الزبون موجود
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CustomerDetail' }
+        '404':
+          description: زبون جديد
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                message: لا يوجد زبون بهذا الرقم، أدخل اسمه لإضافته
+                code: CUSTOMER_NOT_FOUND
+                context: { normalized_mobile: '0944123456' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /customers/{customer}:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    get:
+      tags: [الزبائن]
+      summary: ملف الزبون
+      description: الاسم والرقم والعناوين الظاهرة. الطلبات عبر `GET /orders?customer_id=`.
+      operationId: getCustomer
+      parameters:
+        - name: include_hidden_addresses
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: الزبون
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CustomerDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [الزبائن]
+      summary: تعديل الزبون
+      description: لا يغيّر الطلبات القديمة ولا فواتيرها؛ الطلب يحمل نسخة من الاسم والعنوان.
+      operationId: updateCustomer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomerInput' }
+      responses:
+        '200':
+          description: عُدّل
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CustomerDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  # ───────────────────────────── العناوين ─────────────────────────────
+  /customers/{customer}/addresses:
+    parameters:
+      - $ref: '#/components/parameters/CustomerId'
+    post:
+      tags: [العناوين]
+      summary: إضافة عنوان للزبون
+      operationId: createAddress
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddressInput' }
+      responses:
+        '201':
+          description: أُضيف العنوان
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Address' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /addresses/{address}:
+    parameters:
+      - $ref: '#/components/parameters/AddressId'
+    put:
+      tags: [العناوين]
+      summary: تعديل عنوان
+      operationId: updateAddress
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddressInput' }
+      responses:
+        '200':
+          description: عُدّل
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Address' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /addresses/{address}/hide:
+    parameters:
+      - $ref: '#/components/parameters/AddressId'
+    post:
+      tags: [العناوين]
+      summary: إخفاء عنوان
+      description: يُخفى من الاختيار ولا يُحذف من قاعدة البيانات، ويبقى على الطلبات القديمة.
+      operationId: hideAddress
+      responses:
+        '200':
+          description: أُخفي
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Address' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── الكباتن ─────────────────────────────
+  /captains:
+    get:
+      tags: [الكباتن]
+      summary: قائمة الكباتن مع حالتهم
+      description: عمود `balance` يظهر للمدير فقط ويُحذف من استجابة الموظف.
+      operationId: listCaptains
+      parameters:
+        - name: include_inactive
+          in: query
+          schema: { type: boolean, default: false }
+          description: إظهار الموقوفين (للمدير)
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: القائمة
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/CaptainWithStatus' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      tags: [الكباتن]
+      summary: إضافة كابتن
+      description: الكابتن الجديد يُضاف حاضرًا ومتاحًا مباشرة.
+      operationId: createCaptain
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaptainInput' }
+      responses:
+        '201':
+          description: أُضيف
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainWithStatus' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /captains/selectable:
+    get:
+      tags: [الكباتن]
+      summary: قائمة اختيار الكابتن للإسناد
+      description: |
+        مرتبة (§3.3، §3.4): المتاحون حسب الدور (الأطول انتظارًا منذ آخر تحرّر أولًا)،
+        ثم المشغولون مع عدد طلباتهم وعنوان طلبهم الحالي، ثم الممتلئون (`selectable=false`).
+        الغائبون والموقوفون لا يظهرون.
+      operationId: listSelectableCaptains
+      responses:
+        '200':
+          description: القائمة المرتبة
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/CaptainWithStatus' }
+
+  /captains/{captain}:
+    parameters:
+      - $ref: '#/components/parameters/CaptainId'
+    get:
+      tags: [الكباتن]
+      summary: ملف الكابتن
+      description: "البيانات، والطلبات المفتوحة، وسجل الغياب. وللمدير: الرصيد (التفاصيل في المحاسبة)."
+      operationId: getCaptain
+      responses:
+        '200':
+          description: الكابتن
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [الكباتن]
+      summary: تعديل كابتن
+      operationId: updateCaptain
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaptainInput' }
+      responses:
+        '200':
+          description: عُدّل
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainWithStatus' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /captains/{captain}/deactivate:
+    parameters:
+      - $ref: '#/components/parameters/CaptainId'
+    post:
+      tags: [الكباتن]
+      summary: إيقاف كابتن
+      description: فقط إن لم يكن معه طلب مفتوح. الموقوف يختفي من قوائم الاختيار ويبقى في التقارير والمحاسبة. لا يوجد حذف.
+      operationId: deactivateCaptain
+      x-roles: [admin]
+      responses:
+        '200':
+          description: أُوقف
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainWithStatus' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: معه طلب مفتوح
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { message: معه طلب مفتوح، أغلقه أو انقله أولًا, code: CAPTAIN_HAS_OPEN_ORDER }
+
+  /captains/{captain}/activate:
+    parameters:
+      - $ref: '#/components/parameters/CaptainId'
+    post:
+      tags: [الكباتن]
+      summary: إعادة تفعيل كابتن موقوف
+      operationId: activateCaptain
+      x-roles: [admin]
+      responses:
+        '200':
+          description: فُعّل
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainWithStatus' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /captains/{captain}/absent:
+    parameters:
+      - $ref: '#/components/parameters/CaptainId'
+    post:
+      tags: [الكباتن]
+      summary: تسجيل «غائب اليوم»
+      description: |
+        يُسجَّل ليوم العمل الحالي. يعود الكابتن حاضرًا تلقائيًا مع بداية يوم العمل التالي (06:00).
+        لا يُسجَّل غياب لكابتن معه طلب مفتوح.
+      operationId: markCaptainAbsent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: [string, 'null'], maxLength: 255, example: مريض }
+      responses:
+        '200':
+          description: سُجّل الغياب
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainWithStatus' }
+        '409':
+          description: معه طلب مفتوح، أو مسجّل غائبًا مسبقًا
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                openOrder:
+                  value: { message: معه طلب مفتوح، أغلقه أو انقله أولًا, code: CAPTAIN_HAS_OPEN_ORDER }
+                already:
+                  value: { message: الكابتن مسجّل غائبًا اليوم, code: CAPTAIN_ALREADY_ABSENT }
+
+  /captains/{captain}/present:
+    parameters:
+      - $ref: '#/components/parameters/CaptainId'
+    post:
+      tags: [الكباتن]
+      summary: تسجيل «حضر» لكابتن غائب
+      description: يعود متاحًا، ويبقى الغياب مسجّلًا مع وقت عودته.
+      operationId: markCaptainPresent
+      responses:
+        '200':
+          description: عاد متاحًا
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainWithStatus' }
+        '409':
+          description: الكابتن غير مسجّل غائبًا اليوم
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { message: الكابتن غير مسجّل غائبًا اليوم, code: CAPTAIN_NOT_ABSENT }
+
+  # ───────────────────────────── الطلبات ─────────────────────────────
+  /orders:
+    get:
+      tags: [الطلبات]
+      summary: جدول الطلبات مع الفلاتر
+      operationId: listOrders
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/OrderStatus' }
+          style: form
+          explode: true
+        - name: captain_id
+          in: query
+          schema: { type: integer }
+        - name: customer_id
+          in: query
+          schema: { type: integer }
+        - name: number
+          in: query
+          schema: { type: integer }
+          description: بحث برقم الطلب
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: modified
+          in: query
+          schema: { type: string, enum: [fee, share, any] }
+          description: الطلبات المعدّلة أجرتها أو حصتها
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: القائمة (الأحدث أولًا)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/OrderListItem' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+    post:
+      tags: [الطلبات]
+      summary: إنشاء طلب
+      description: |
+        §2.2. الرقم يولّده الخادم وحده تسلسليًا ولا يعود للصفر.
+        الأجرة وحصة المكتب تُثبَّتان على الطلب لحظة إنشائه، ويُحفظ نسخة من اسم الزبون ونص العنوان.
+        - بلا `captain_id`: الحالة `NEW` (قائمة الانتظار).
+        - مع `captain_id`: يمر بالإسناد الذري نفسه (انظر `/orders/{order}/assign`)؛ إن رُفض الإسناد
+          لا يُحفظ الطلب ويعيد الخطأ، فيبقى النموذج مفتوحًا أمام الموظف دون أن يضيع شيء.
+        المطلوب: الحفظ أقل من ثانيتين.
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderCreateInput' }
+      responses:
+        '201':
+          description: أُنشئ الطلب
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+        '409': { $ref: '#/components/responses/AssignmentConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /orders/{order}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [الطلبات]
+      summary: تفاصيل الطلب
+      description: كل البيانات، وسجل الحالات، وسجل الطباعة، و`actions` للأزرار المسموحة حسب الحالة والدور.
+      operationId: getOrder
+      responses:
+        '200':
+          description: الطلب
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [الطلبات]
+      summary: تعديل الطلب (النص، العنوان، الملاحظات، الأجرة)
+      description: |
+        §2.5، §4.4. مسموح حتى يبلغ الطلب حالة نهائية. كل تعديل يُسجَّل قبل/بعد.
+        تعديل الأجرة يضع `fee_modified`، ولا يرفع الحصة تلقائيًا.
+        الطلب المقفل بدفعة: تُرفض تعديلات الأجرة.
+        إن كان الطلب مع كابتن تعود `meta.needs_reprint = true`.
+      operationId: updateOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderUpdateInput' }
+      responses:
+        '200':
+          description: عُدّل
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+                  meta:
+                    type: object
+                    properties:
+                      needs_reprint: { type: boolean }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/OrderStateConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /orders/{order}/office-share:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    patch:
+      tags: [الطلبات]
+      summary: تعديل حصة المكتب على طلب بعينه
+      description: للمدير وحده. يضع `share_modified`. الحصة بين صفر والأجرة. يُرفض على الطلب المقفل.
+      operationId: updateOrderOfficeShare
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [office_share]
+              properties:
+                office_share: { $ref: '#/components/schemas/Money' }
+      responses:
+        '200':
+          description: عُدّلت الحصة
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OrderStateConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /orders/{order}/assign:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [الطلبات]
+      summary: إسناد كابتن لطلب في قائمة الانتظار (NEW → CAPTAIN_WITH)
+      description: |
+        الانتقال 03. فحص الحد بعملية ذرية على الخادم، فلا يتجاوزه موظفان من جهازين في اللحظة نفسها:
+        يُقبل الأول، ويُرفض الثاني بـ `CAPTAIN_LIMIT_REACHED` ويبقى طلبه كما هو.
+        الكابتن المشغول يتطلب `confirm_busy: true`، وإلا يعود `CAPTAIN_BUSY_CONFIRM_REQUIRED`
+        مع عنوان طلبه الحالي لعرض التأكيد.
+      operationId: assignOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignInput' }
+      responses:
+        '200':
+          description: أُسند
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+        '409': { $ref: '#/components/responses/AssignmentConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /orders/{order}/reassign:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [الطلبات]
+      summary: تبديل الكابتن (CAPTAIN_WITH → CAPTAIN_WITH)
+      description: الانتقال 04. القواعد نفسها للكابتن الجديد، ويعود السابق متاحًا إن لم يبقَ معه طلب مفتوح.
+      operationId: reassignOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignInput' }
+      responses:
+        '200':
+          description: بُدّل الكابتن
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+        '409': { $ref: '#/components/responses/AssignmentConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /orders/{order}/unassign:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [الطلبات]
+      summary: سحب الكابتن دون بديل (CAPTAIN_WITH → NEW)
+      description: الانتقال 05. يعود الطلب إلى قائمة الانتظار.
+      operationId: unassignOrder
+      responses:
+        '200':
+          description: سُحب
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+        '409': { $ref: '#/components/responses/OrderStateConflict' }
+
+  /orders/{order}/deliver:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [الطلبات]
+      summary: تم التوصيل (CAPTAIN_WITH → DELIVERED)
+      description: الانتقال 06. يُسجّله الموظف حين يعود الكابتن أو يتصل ويؤكد. تدخل حصة المكتب في رصيد الكابتن.
+      operationId: deliverOrder
+      responses:
+        '200':
+          description: أُغلق
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+        '409': { $ref: '#/components/responses/OrderStateConflict' }
+
+  /orders/{order}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [الطلبات]
+      summary: إلغاء طلب (NEW / CAPTAIN_WITH → CANCELLED)
+      description: الانتقال 07. للمدير وحده. السبب إجباري من الأسباب الفعّالة، ويتحرر الكابتن. حصة المكتب من الملغى صفر.
+      operationId: cancelOrder
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cancel_reason_id]
+              properties:
+                cancel_reason_id: { type: integer }
+                cancel_note: { type: [string, 'null'], maxLength: 500 }
+      responses:
+        '200':
+          description: أُلغي
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OrderStateConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /orders/{order}/reopen:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [الطلبات]
+      summary: إعادة فتح طلب مُوصل (DELIVERED → CAPTAIN_WITH)
+      description: |
+        الانتقال 08. للمدير وحده، ويعود مع الكابتن نفسه.
+        يُرفض إن كان الطلب مقفلًا بدفعة (`ORDER_LOCKED`).
+        حالة الكابتن الغائب أو الموقوف أو الممتلئ غير محسومة في الوثيقة (مفتوحة في مهمة Notion رقم 24).
+      operationId: reopenOrder
+      x-roles: [admin]
+      responses:
+        '200':
+          description: أُعيد فتحه
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OrderDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/OrderStateConflict' }
+
+  # ───────────────────────────── الفاتورة ─────────────────────────────
+  /orders/{order}/invoice:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [الفاتورة]
+      summary: بيانات الفاتورة الحرارية 80mm
+      description: |
+        كل ما يُطبع على الفاتورة (§2.6). لا أسعار للأغراض. الأجرة بالليرة الجديدة،
+        وسطر المقابل القديم فقط إن كان الإعداد مفعّلًا.
+        `is_duplicate` صحيح إن سبقت طباعة، فتحمل الفاتورة عبارة «نسخة مكررة».
+        الـ PDF يُولَّد بالتصميم نفسه ويُنزَّل على الجهاز، ولا تُحفظ ملفات ولا روابط على الخادم.
+      operationId: getInvoice
+      responses:
+        '200':
+          description: بيانات الفاتورة
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Invoice' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: الطلب بلا كابتن
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { message: أسند كابتنًا للطلب قبل طباعة فاتورته, code: ORDER_HAS_NO_CAPTAIN }
+
+  /orders/{order}/prints:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [الفاتورة]
+      summary: تسجيل طباعة أو تنزيل PDF
+      description: كل طباعة تُسجَّل مع منفّذها ووقتها، ومنها تُميَّز النسخ المكررة.
+      operationId: recordInvoicePrint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { $ref: '#/components/schemas/PrintType' }
+      responses:
+        '201':
+          description: سُجّلت
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/InvoicePrint' }
+        '409':
+          description: الطلب بلا كابتن
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ───────────────────────────── المحاسبة ─────────────────────────────
+  /accounting/captains:
+    get:
+      tags: [المحاسبة]
+      summary: ملخص حساب كل الكباتن
+      description: |
+        الرصيد = مجموع حصص المكتب من طلباته «تم التوصيل» − مجموع دفعاته غير الملغاة.
+        يُحسب ولا يُخزَّن. يشمل الموقوفين ما دام عليهم رصيد.
+      operationId: listCaptainAccounts
+      x-roles: [admin]
+      responses:
+        '200':
+          description: الحسابات
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/CaptainAccountSummary' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /accounting/captains/{captain}:
+    parameters:
+      - $ref: '#/components/parameters/CaptainId'
+    get:
+      tags: [المحاسبة]
+      summary: حساب كابتن مع سجل الدفعات
+      operationId: getCaptainAccount
+      x-roles: [admin]
+      responses:
+        '200':
+          description: الحساب
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainAccountDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /accounting/captains/{captain}/payments:
+    parameters:
+      - $ref: '#/components/parameters/CaptainId'
+    post:
+      tags: [المحاسبة]
+      summary: تسجيل دفعة من الكابتن
+      description: |
+        المبلغ من 1 حتى الرصيد كاملًا؛ لا تُقبل دفعة أكبر من الرصيد.
+        **قاعدة القفل:** كل طلب أُغلق «تم التوصيل» قبل الدفعة يُقفل: لا تُعدَّل أجرته ولا حصته ولا يُعاد فتحه.
+      operationId: createPayment
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount:
+                  allOf:
+                    - $ref: '#/components/schemas/Money'
+                  minimum: 1
+                note: { type: [string, 'null'], maxLength: 500 }
+      responses:
+        '201':
+          description: سُجّلت الدفعة
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainAccountDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: المبلغ أكبر من الرصيد أو لا رصيد
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                message: المبلغ أكبر من الرصيد المتبقي (490 ل.س)
+                code: PAYMENT_EXCEEDS_BALANCE
+                context: { balance: 490 }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /accounting/captains/{captain}/payments/cancel-last:
+    parameters:
+      - $ref: '#/components/parameters/CaptainId'
+    post:
+      tags: [المحاسبة]
+      summary: إلغاء آخر دفعة سُجّلت خطأ
+      description: تنفتح الطلبات التي أقفلتها، وتبقى الدفعة الملغاة في السجل مشطوبة مع السبب ومن ألغى.
+      operationId: cancelLastPayment
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: أُلغيت
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CaptainAccountDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: لا دفعة لإلغائها
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { message: لا توجد دفعة فعّالة لهذا الكابتن, code: NO_PAYMENT_TO_CANCEL }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  # ───────────────────────────── التقارير ─────────────────────────────
+  /reports/orders:
+    get:
+      tags: [التقارير]
+      summary: تقرير الطلبات حسب الفترة والكابتن
+      operationId: reportOrders
+      x-roles: [admin]
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/CaptainFilter'
+      responses:
+        '200':
+          description: التقرير
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      rows:
+                        type: array
+                        items: { $ref: '#/components/schemas/OrdersReportRow' }
+                      totals: { $ref: '#/components/schemas/OrdersReportTotals' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /reports/cancellations:
+    get:
+      tags: [التقارير]
+      summary: تقرير الإلغاءات حسب السبب والفترة
+      operationId: reportCancellations
+      x-roles: [admin]
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: التقرير
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            cancel_reason: { $ref: '#/components/schemas/CancelReason' }
+                            count: { type: integer }
+                      total: { type: integer }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /reports/absences:
+    get:
+      tags: [التقارير]
+      summary: تقرير الغياب لكل كابتن
+      operationId: reportAbsences
+      x-roles: [admin]
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/CaptainFilter'
+      responses:
+        '200':
+          description: التقرير
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        captain: { $ref: '#/components/schemas/CaptainRef' }
+                        absent_days: { type: integer }
+                        absences:
+                          type: array
+                          items: { $ref: '#/components/schemas/Absence' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /reports/payments:
+    get:
+      tags: [التقارير]
+      summary: سجل الدفعات حسب الفترة والكابتن
+      description: الملغاة تظهر مع `is_cancelled = true` لتُعرض مشطوبة.
+      operationId: reportPayments
+      x-roles: [admin]
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/CaptainFilter'
+      responses:
+        '200':
+          description: التقرير
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      rows:
+                        type: array
+                        items: { $ref: '#/components/schemas/Payment' }
+                      total_active: { $ref: '#/components/schemas/Money' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /reports/{type}/export:
+    get:
+      tags: [التقارير]
+      summary: تصدير Excel بالفلاتر المختارة نفسها
+      operationId: exportReport
+      x-roles: [admin]
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: { type: string, enum: [orders, cancellations, absences, payments] }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/CaptainFilter'
+      responses:
+        '200':
+          description: ملف Excel (من اليمين لليسار، المبالغ بالليرة الجديدة)
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ───────────────────────────── الإعدادات ─────────────────────────────
+  /settings:
+    get:
+      tags: [الإعدادات]
+      summary: كل الإعدادات (§4.7)
+      operationId: getSettings
+      x-roles: [admin]
+      responses:
+        '200':
+          description: الإعدادات
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Settings' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [الإعدادات]
+      summary: تعديل الإعدادات
+      description: كل تغيير يُسجَّل، ويسري على الطلبات الجديدة فقط. تخفيض الحد الأقصى لا يمسّ الطلبات المسندة سابقًا.
+      operationId: updateSettings
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettingsInput' }
+      responses:
+        '200':
+          description: حُفظت
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Settings' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /settings/logo:
+    post:
+      tags: [الإعدادات]
+      summary: رفع شعار المكتب
+      operationId: uploadLogo
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [logo]
+              properties:
+                logo: { type: string, format: binary, description: 'PNG أو JPG، حتى 2MB' }
+      responses:
+        '200':
+          description: رُفع
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Settings' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /settings/public:
+    get:
+      tags: [الإعدادات]
+      summary: الإعدادات التشغيلية اللازمة للدورين
+      description: ما تحتاجه شاشات العمل اليومي فقط، دون حصة المكتب الافتراضية.
+      operationId: getPublicSettings
+      responses:
+        '200':
+          description: الإعدادات
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PublicSettings' }
+
+  /cancel-reasons:
+    get:
+      tags: [الإعدادات]
+      summary: أسباب الإلغاء
+      description: المدير يرى الكل؛ قائمة الاختيار تستخدم `active_only=true`.
+      operationId: listCancelReasons
+      parameters:
+        - name: active_only
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: الأسباب
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/CancelReason' }
+    post:
+      tags: [الإعدادات]
+      summary: إضافة سبب إلغاء
+      operationId: createCancelReason
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelReasonInput' }
+      responses:
+        '201':
+          description: أُضيف
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CancelReason' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /cancel-reasons/{reason}:
+    parameters:
+      - name: reason
+        in: path
+        required: true
+        schema: { type: integer }
+    put:
+      tags: [الإعدادات]
+      summary: تعديل سبب إلغاء أو تفعيله/تعطيله
+      description: لا حذف؛ التعطيل يخفيه من قائمة الاختيار ويبقيه على الطلبات القديمة.
+      operationId: updateCancelReason
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelReasonInput' }
+      responses:
+        '200':
+          description: عُدّل
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/CancelReason' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  # ───────────────────────────── المستخدمون ─────────────────────────────
+  /users:
+    get:
+      tags: [المستخدمون]
+      summary: قائمة المستخدمين
+      operationId: listUsers
+      x-roles: [admin]
+      responses:
+        '200':
+          description: القائمة
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [المستخدمون]
+      summary: إضافة مستخدم
+      operationId: createUser
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/UserInput'
+                - type: object
+                  required: [password]
+                  properties:
+                    password: { type: string, format: password, minLength: 8 }
+      responses:
+        '201':
+          description: أُضيف
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /users/{user}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [المستخدمون]
+      summary: تعديل الاسم واسم المستخدم والدور
+      description: لا يُخفَّض دور آخر مدير فعّال.
+      operationId: updateUser
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserInput' }
+      responses:
+        '200':
+          description: عُدّل
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/UserGuardConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /users/{user}/password:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [المستخدمون]
+      summary: تعيين كلمة مرور
+      operationId: setUserPassword
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password, minLength: 8 }
+      responses:
+        '204': { description: عُيّنت }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /users/{user}/deactivate:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [المستخدمون]
+      summary: إيقاف حساب
+      description: |
+        يخرج الحساب من النظام فورًا على كل الأجهزة (إبطال التوكنات + حدث `user.deactivated`).
+        لا يُوقف آخر حساب مدير فعّال، ولا يوقف المدير حسابه بنفسه.
+      operationId: deactivateUser
+      x-roles: [admin]
+      responses:
+        '200':
+          description: أُوقف
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/UserGuardConflict' }
+
+  /users/{user}/activate:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [المستخدمون]
+      summary: إعادة تفعيل حساب
+      operationId: activateUser
+      x-roles: [admin]
+      responses:
+        '200':
+          description: فُعّل
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ───────────────────────────── سجل العمليات ─────────────────────────────
+  /activity-logs:
+    get:
+      tags: [سجل العمليات]
+      summary: سجل العمليات (قراءة فقط)
+      description: إضافة فقط؛ لا يملك أحد تعديله أو الحذف منه، ولا المدير.
+      operationId: listActivityLogs
+      x-roles: [admin]
+      parameters:
+        - name: order_number
+          in: query
+          schema: { type: integer }
+        - name: user_id
+          in: query
+          schema: { type: integer }
+        - name: entity_type
+          in: query
+          schema: { $ref: '#/components/schemas/EntityType' }
+        - name: event
+          in: query
+          schema: { $ref: '#/components/schemas/ActivityEvent' }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: السجل (الأحدث أولًا)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ActivityLog' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+# ═════════════════════════════════════════════════════════════════════
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: توكن Laravel Sanctum من `POST /auth/login`.
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    From:
+      name: from
+      in: query
+      description: أول يوم عمل في الفترة (يبدأ 06:00 من هذا التاريخ)
+      schema: { type: string, format: date }
+    To:
+      name: to
+      in: query
+      description: آخر يوم عمل في الفترة (ينتهي 05:59:59 من اليوم التالي)
+      schema: { type: string, format: date }
+    CaptainFilter:
+      name: captain_id
+      in: query
+      schema: { type: integer }
+    CustomerId:
+      name: customer
+      in: path
+      required: true
+      schema: { type: integer }
+    AddressId:
+      name: address
+      in: path
+      required: true
+      schema: { type: integer }
+    CaptainId:
+      name: captain
+      in: path
+      required: true
+      schema: { type: integer }
+    OrderId:
+      name: order
+      in: path
+      required: true
+      description: المعرّف الداخلي للطلب (لا رقمه الظاهر)
+      schema: { type: integer }
+    UserId:
+      name: user
+      in: path
+      required: true
+      schema: { type: integer }
+
+  responses:
+    Unauthenticated:
+      description: غير مسجّل الدخول أو التوكن غير صالح أو الحساب موقوف
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: انتهت الجلسة، سجّل الدخول من جديد, code: UNAUTHENTICATED }
+    Forbidden:
+      description: الإجراء للمدير وحده
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: هذا الإجراء للمدير فقط, code: FORBIDDEN }
+    NotFound:
+      description: غير موجود
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: العنصر المطلوب غير موجود, code: NOT_FOUND }
+    Conflict:
+      description: تعارض مع بيانات موجودة
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { message: هذا الرقم مسجّل مسبقًا, code: MOBILE_TAKEN }
+    ValidationError:
+      description: خطأ في المدخلات
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            message: تحقق من الحقول المعلَّمة
+            code: VALIDATION_FAILED
+            errors:
+              body: [نص الطلب مطلوب]
+              office_share: [حصة المكتب أكبر من الأجرة]
+    AssignmentConflict:
+      description: رُفض الإسناد
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            limit:
+              summary: الكابتن بلغ الحد (منها حالة جهازين في اللحظة نفسها)
+              value:
+                message: الكابتن وصل للحد، اختر غيره
+                code: CAPTAIN_LIMIT_REACHED
+                context: { captain_id: 4, open_orders: 2, max_open_orders: 2 }
+            busy:
+              summary: الكابتن مشغول ويحتاج تأكيدًا
+              value:
+                message: معه طلب إلى حي الميدان، شارع ...، إضافة طلب ثانٍ؟
+                code: CAPTAIN_BUSY_CONFIRM_REQUIRED
+                context:
+                  captain_id: 4
+                  open_orders: 1
+                  current_orders: [{ number: 1023, address_text: 'حي الميدان، شارع ...' }]
+            absent:
+              value: { message: الكابتن مسجّل غائبًا اليوم، اختر غيره, code: CAPTAIN_ABSENT }
+            inactive:
+              value: { message: الكابتن موقوف، اختر غيره, code: CAPTAIN_INACTIVE }
+            state:
+              value: { message: 'لا يمكن الإسناد: الطلب بحالة «تم التوصيل»', code: INVALID_TRANSITION }
+    OrderStateConflict:
+      description: الإجراء غير مسموح في حالة الطلب الحالية
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            transition:
+              value:
+                message: 'لا يمكن تنفيذ هذا الإجراء: الطلب بحالة «ملغى»'
+                code: INVALID_TRANSITION
+                context: { status: CANCELLED }
+            final:
+              value: { message: الطلب في حالة نهائية ولا يُعدَّل, code: ORDER_FINAL }
+            locked:
+              value: { message: الطلب محسوب في دفعة مقبوضة ولا يُعدَّل ولا يُعاد فتحه, code: ORDER_LOCKED }
+            share:
+              value: { message: حصة المكتب أكبر من الأجرة, code: SHARE_GREATER_THAN_FEE }
+    UserGuardConflict:
+      description: حماية الحسابات من إغلاق النظام
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            lastAdmin:
+              value: { message: لا يمكن إيقاف آخر حساب مدير فعّال, code: LAST_ACTIVE_ADMIN }
+            self:
+              value: { message: لا يمكنك إيقاف حسابك بنفسك, code: SELF_DEACTIVATION }
+
+  schemas:
+    # ─── أساسيات ───
+    Money:
+      type: integer
+      minimum: 0
+      description: مبلغ صحيح بالليرة السورية الجديدة
+      example: 150
+    Mobile:
+      type: string
+      pattern: '^09\d{8}$'
+      description: رقم موبايل موحّد
+      example: '0944123456'
+    DateTime:
+      type: string
+      format: date-time
+      example: '2026-11-30T14:30:00+03:00'
+    PaginationMeta:
+      type: object
+      properties:
+        current_page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+        last_page: { type: integer }
+    Error:
+      type: object
+      required: [message, code]
+      properties:
+        message: { type: string, description: رسالة عربية تقول السبب والمطلوب }
+        code: { $ref: '#/components/schemas/ErrorCode' }
+        errors:
+          type: object
+          description: أخطاء الحقول (لـ VALIDATION_FAILED)
+          additionalProperties:
+            type: array
+            items: { type: string }
+        context:
+          type: object
+          description: بيانات مساعدة للواجهة حسب الرمز
+          additionalProperties: true
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - INVALID_CREDENTIALS
+        - ACCOUNT_LOCKED
+        - ACCOUNT_INACTIVE
+        - FORBIDDEN
+        - NOT_FOUND
+        - CUSTOMER_NOT_FOUND
+        - MOBILE_TAKEN
+        - USERNAME_TAKEN
+        - CAPTAIN_LIMIT_REACHED
+        - CAPTAIN_BUSY_CONFIRM_REQUIRED
+        - CAPTAIN_ABSENT
+        - CAPTAIN_INACTIVE
+        - CAPTAIN_HAS_OPEN_ORDER
+        - CAPTAIN_ALREADY_ABSENT
+        - CAPTAIN_NOT_ABSENT
+        - INVALID_TRANSITION
+        - ORDER_FINAL
+        - ORDER_LOCKED
+        - ORDER_HAS_NO_CAPTAIN
+        - SHARE_GREATER_THAN_FEE
+        - CANCEL_REASON_INACTIVE
+        - PAYMENT_EXCEEDS_BALANCE
+        - NO_PAYMENT_TO_CANCEL
+        - LAST_ACTIVE_ADMIN
+        - SELF_DEACTIVATION
+
+    # ─── المستخدمون ───
+    Role:
+      type: string
+      enum: [admin, staff]
+      description: admin = المدير، staff = الموظف
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        username: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        is_active: { type: boolean }
+        locked_until: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        created_at: { $ref: '#/components/schemas/DateTime' }
+    UserInput:
+      type: object
+      required: [name, username, role]
+      properties:
+        name: { type: string, maxLength: 100 }
+        username: { type: string, pattern: '^[a-zA-Z0-9_.]{3,50}$' }
+        role: { $ref: '#/components/schemas/Role' }
+    Me:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          properties:
+            permissions:
+              type: array
+              description: قائمة الصلاحيات حسب مصفوفة §4.2
+              items:
+                type: string
+                enum:
+                  - orders.manage
+                  - orders.deliver
+                  - orders.edit_fee
+                  - orders.edit_share
+                  - orders.cancel
+                  - orders.reopen
+                  - invoices.print
+                  - customers.manage
+                  - absences.manage
+                  - captains.manage
+                  - accounting.manage
+                  - reports.view
+                  - settings.manage
+                  - users.manage
+                  - activity_logs.view
+
+    # ─── الزبائن ───
+    Customer:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, example: أبو أحمد }
+        mobile: { $ref: '#/components/schemas/Mobile' }
+        orders_count: { type: integer }
+        created_at: { $ref: '#/components/schemas/DateTime' }
+    CustomerDetail:
+      allOf:
+        - $ref: '#/components/schemas/Customer'
+        - type: object
+          properties:
+            addresses:
+              type: array
+              description: الظاهرة مرتبة بآخر استخدام
+              items: { $ref: '#/components/schemas/Address' }
+    CustomerInput:
+      type: object
+      required: [name, mobile]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        mobile: { type: string, description: 'أي صيغة؛ تُوحَّد إلى 09…', example: '00963944123456' }
+    Address:
+      type: object
+      properties:
+        id: { type: integer }
+        customer_id: { type: integer }
+        label: { type: [string, 'null'], example: بيت }
+        text: { type: string, example: 'حي المزة، شارع ...، بناية ...، طابق 3' }
+        is_hidden: { type: boolean }
+        last_used_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+    AddressInput:
+      type: object
+      required: [text]
+      properties:
+        label: { type: [string, 'null'], maxLength: 50 }
+        text: { type: string, minLength: 1, maxLength: 500 }
+
+    # ─── الكباتن ───
+    CaptainStatus:
+      type: string
+      enum: [available, busy, full, absent, inactive]
+      description: |
+        محسوبة لا مخزّنة (§3.3): available = حاضر وصفر طلبات؛ busy = حاضر ومعه طلب أو أكثر دون الحد؛
+        full = بلغ الحد؛ absent = غائب في يوم العمل الحالي؛ inactive = موقوف.
+    CaptainRef:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, example: أحمد }
+        mobile: { $ref: '#/components/schemas/Mobile' }
+    Captain:
+      allOf:
+        - $ref: '#/components/schemas/CaptainRef'
+        - type: object
+          properties:
+            notes: { type: [string, 'null'] }
+            is_active: { type: boolean }
+            last_freed_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+            whatsapp_url: { type: string, example: 'https://wa.me/963944123456' }
+    CaptainWithStatus:
+      allOf:
+        - $ref: '#/components/schemas/Captain'
+        - type: object
+          properties:
+            status: { $ref: '#/components/schemas/CaptainStatus' }
+            open_orders_count: { type: integer }
+            selectable: { type: boolean, description: يمكن اختياره للإسناد الآن }
+            queue_position: { type: [integer, 'null'], description: الترتيب في الدور للمتاحين }
+            waiting_since: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: منذ آخر تحرّر }
+            current_orders:
+              type: array
+              description: طلباته المفتوحة (لرسالة تأكيد الكابتن المشغول)
+              items:
+                type: object
+                properties:
+                  id: { type: integer }
+                  number: { type: integer }
+                  address_text: { type: string }
+                  assigned_at: { $ref: '#/components/schemas/DateTime' }
+                  late_minutes: { type: integer }
+                  is_late: { type: boolean }
+            absence:
+              oneOf: [{ $ref: '#/components/schemas/Absence' }, { type: 'null' }]
+              description: غياب يوم العمل الحالي إن وُجد
+            balance:
+              $ref: '#/components/schemas/Money'
+              description: للمدير فقط؛ لا يُرسل للموظف
+    CaptainDetail:
+      allOf:
+        - $ref: '#/components/schemas/CaptainWithStatus'
+        - type: object
+          properties:
+            open_orders:
+              type: array
+              items: { $ref: '#/components/schemas/OrderListItem' }
+            absences:
+              type: array
+              items: { $ref: '#/components/schemas/Absence' }
+    CaptainInput:
+      type: object
+      required: [name, mobile]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        mobile: { type: string, description: 'أي صيغة؛ تُوحَّد وتكون فريدة' }
+        notes: { type: [string, 'null'], maxLength: 500 }
+    Absence:
+      type: object
+      properties:
+        id: { type: integer }
+        captain_id: { type: integer }
+        work_day: { type: string, format: date }
+        note: { type: [string, 'null'], example: مريض }
+        recorded_by: { $ref: '#/components/schemas/UserRef' }
+        recorded_at: { $ref: '#/components/schemas/DateTime' }
+        returned_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: وقت عودته إن حضر }
+    UserRef:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+
+    # ─── الطلبات ───
+    OrderStatus:
+      type: string
+      enum: [NEW, CAPTAIN_WITH, DELIVERED, CANCELLED]
+      description: |
+        NEW = جديد (قائمة الانتظار)؛ CAPTAIN_WITH = مع الكابتن؛
+        DELIVERED = تم التوصيل (نهائية)؛ CANCELLED = ملغى (نهائية).
+    DeliveryMethod:
+      type: string
+      enum: [print, whatsapp]
+      description: طريقة تسليم الفاتورة للكابتن
+    OrderListItem:
+      type: object
+      properties:
+        id: { type: integer }
+        number: { type: integer, example: 1024 }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        customer_id: { type: integer }
+        customer_name: { type: string, description: النسخة المحفوظة لحظة الإنشاء }
+        customer_mobile: { $ref: '#/components/schemas/Mobile' }
+        address_text: { type: string, description: النسخة المحفوظة لحظة الإنشاء }
+        body_excerpt: { type: string }
+        fee: { $ref: '#/components/schemas/Money' }
+        fee_modified: { type: boolean }
+        share_modified: { type: boolean }
+        captain: { oneOf: [{ $ref: '#/components/schemas/CaptainRef' }, { type: 'null' }] }
+        delivery_method: { $ref: '#/components/schemas/DeliveryMethod' }
+        created_at: { $ref: '#/components/schemas/DateTime' }
+        assigned_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        closed_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        alerts: { $ref: '#/components/schemas/OrderAlerts' }
+    OrderAlerts:
+      type: object
+      description: §6 — محسوبة من ساعة الخادم ومدد الإعدادات
+      properties:
+        waiting_minutes: { type: [integer, 'null'], description: لطلب NEW منذ نزوله للانتظار }
+        is_waiting_alert: { type: boolean, description: تجاوز مدة «ينتظر كابتنًا» (برتقالي) }
+        late_minutes: { type: [integer, 'null'], description: لطلب CAPTAIN_WITH بعد تجاوز مدة «متأخر» }
+        is_late: { type: boolean, description: تجاوز مدة «متأخر» منذ الإسناد (أحمر) }
+    OrderDetail:
+      allOf:
+        - $ref: '#/components/schemas/OrderListItem'
+        - type: object
+          properties:
+            body: { type: string, example: "- 2 كيلو بندورة\n- ربطة خبز" }
+            notes: { type: [string, 'null'] }
+            address_id: { type: integer }
+            office_share:
+              $ref: '#/components/schemas/Money'
+              description: يُرسل للمدير؛ عرضه للموظف قرار مفتوح (مهمة Notion رقم 25)
+            is_locked: { type: boolean, description: محسوب في دفعة مقبوضة }
+            locked_by_payment_id: { type: [integer, 'null'] }
+            cancel_reason: { oneOf: [{ $ref: '#/components/schemas/CancelReason' }, { type: 'null' }] }
+            cancel_note: { type: [string, 'null'] }
+            created_by: { $ref: '#/components/schemas/UserRef' }
+            status_history:
+              type: array
+              items: { $ref: '#/components/schemas/StatusHistoryItem' }
+            prints:
+              type: array
+              items: { $ref: '#/components/schemas/InvoicePrint' }
+            actions: { $ref: '#/components/schemas/OrderActions' }
+            updated_at: { $ref: '#/components/schemas/DateTime' }
+    OrderActions:
+      type: object
+      description: الأزرار المسموحة الآن حسب الحالة والدور (شاشة 05). ما ليس مسموحًا لا يُعرض.
+      properties:
+        assign: { type: boolean }
+        reassign: { type: boolean }
+        unassign: { type: boolean }
+        deliver: { type: boolean }
+        edit: { type: boolean }
+        edit_fee: { type: boolean }
+        edit_share: { type: boolean }
+        print: { type: boolean }
+        download_pdf: { type: boolean }
+        whatsapp_captain: { type: boolean }
+        cancel: { type: boolean }
+        reopen: { type: boolean }
+    StatusHistoryItem:
+      type: object
+      properties:
+        event:
+          type: string
+          enum: [created, assigned, reassigned, unassigned, delivered, cancelled, reopened]
+        from_status: { oneOf: [{ $ref: '#/components/schemas/OrderStatus' }, { type: 'null' }] }
+        to_status: { $ref: '#/components/schemas/OrderStatus' }
+        captain: { oneOf: [{ $ref: '#/components/schemas/CaptainRef' }, { type: 'null' }] }
+        user: { $ref: '#/components/schemas/UserRef' }
+        at: { $ref: '#/components/schemas/DateTime' }
+    OrderCreateInput:
+      type: object
+      required: [customer_id, address_id, body]
+      properties:
+        customer_id: { type: integer }
+        address_id: { type: integer }
+        body: { type: string, minLength: 1, maxLength: 2000, description: نص الطلب }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+        fee:
+          $ref: '#/components/schemas/Money'
+          description: إن غاب أُخذت الأجرة الافتراضية؛ إن خالفتها يضع الطلب `fee_modified`
+        captain_id: { type: [integer, 'null'], description: اختياري؛ بدونه يدخل قائمة الانتظار }
+        confirm_busy: { type: boolean, default: false, description: تأكيد الإسناد لكابتن مشغول }
+        delivery_method:
+          $ref: '#/components/schemas/DeliveryMethod'
+          description: الافتراضي print إن كان الكابتن متاحًا، وwhatsapp إن كان مشغولًا
+    OrderUpdateInput:
+      type: object
+      minProperties: 1
+      properties:
+        body: { type: string, minLength: 1, maxLength: 2000 }
+        address_id: { type: integer, description: يحدّث نسخة نص العنوان على الطلب }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+        fee: { $ref: '#/components/schemas/Money' }
+        delivery_method: { $ref: '#/components/schemas/DeliveryMethod' }
+    AssignInput:
+      type: object
+      required: [captain_id]
+      properties:
+        captain_id: { type: integer }
+        confirm_busy: { type: boolean, default: false }
+        delivery_method: { $ref: '#/components/schemas/DeliveryMethod' }
+
+    # ─── الفاتورة ───
+    PrintType:
+      type: string
+      enum: [print, pdf]
+    InvoicePrint:
+      type: object
+      properties:
+        id: { type: integer }
+        order_id: { type: integer }
+        type: { $ref: '#/components/schemas/PrintType' }
+        user: { $ref: '#/components/schemas/UserRef' }
+        is_duplicate: { type: boolean }
+        printed_at: { $ref: '#/components/schemas/DateTime' }
+    Invoice:
+      type: object
+      properties:
+        office:
+          type: object
+          properties:
+            name: { type: string }
+            phone: { type: string }
+            logo_url: { type: [string, 'null'] }
+        order_number: { type: integer, example: 1024 }
+        created_at: { $ref: '#/components/schemas/DateTime' }
+        customer_name: { type: string }
+        customer_mobile: { $ref: '#/components/schemas/Mobile' }
+        address_text: { type: string }
+        body: { type: string }
+        notes: { type: [string, 'null'] }
+        fee: { $ref: '#/components/schemas/Money' }
+        fee_old_currency:
+          type: [integer, 'null']
+          description: المقابل بالقديمة (× 100) فقط إن كان الإعداد مفعّلًا
+          example: 15000
+        captain_name: { type: string }
+        is_duplicate: { type: boolean, description: تُطبع عبارة «نسخة مكررة» }
+        whatsapp_url:
+          type: string
+          description: يفتح محادثة الكابتن مع سطر جاهز، ويرفق الموظف الـ PDF يدويًا
+          example: 'https://wa.me/963944123456?text=%D8%B7%D9%84%D8%A8%20%231024'
+
+    # ─── المحاسبة ───
+    CaptainAccountSummary:
+      type: object
+      properties:
+        captain: { $ref: '#/components/schemas/CaptainRef' }
+        is_active: { type: boolean }
+        total_due: { $ref: '#/components/schemas/Money', description: مجموع حصص المكتب من طلباته «تم التوصيل» }
+        total_paid: { $ref: '#/components/schemas/Money', description: مجموع الدفعات غير الملغاة }
+        balance: { $ref: '#/components/schemas/Money', description: المتبقي = المستحق − المدفوع }
+        delivered_orders_count: { type: integer }
+    CaptainAccountDetail:
+      allOf:
+        - $ref: '#/components/schemas/CaptainAccountSummary'
+        - type: object
+          properties:
+            suggested_payment:
+              $ref: '#/components/schemas/Money'
+              description: القيمة الافتراضية لحقل الدفعة (الرصيد كاملًا)
+            payments:
+              type: array
+              items: { $ref: '#/components/schemas/Payment' }
+    Payment:
+      type: object
+      properties:
+        id: { type: integer }
+        captain: { $ref: '#/components/schemas/CaptainRef' }
+        amount: { $ref: '#/components/schemas/Money' }
+        received_by: { $ref: '#/components/schemas/UserRef' }
+        note: { type: [string, 'null'] }
+        paid_at: { $ref: '#/components/schemas/DateTime' }
+        locked_orders_count: { type: integer }
+        is_cancelled: { type: boolean }
+        cancel_reason: { type: [string, 'null'] }
+        cancelled_by: { oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }] }
+        cancelled_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+
+    # ─── التقارير ───
+    OrdersReportRow:
+      type: object
+      properties:
+        captain: { $ref: '#/components/schemas/CaptainRef' }
+        orders_count: { type: integer, description: الطلبات «تم التوصيل» في الفترة }
+        fees_total: { $ref: '#/components/schemas/Money' }
+        office_share_total: { $ref: '#/components/schemas/Money' }
+    OrdersReportTotals:
+      type: object
+      properties:
+        orders_count: { type: integer }
+        fees_total: { $ref: '#/components/schemas/Money' }
+        office_share_total: { $ref: '#/components/schemas/Money' }
+
+    # ─── الإعدادات ───
+    Settings:
+      type: object
+      properties:
+        office_name: { type: string }
+        office_phone: { type: string }
+        office_logo_url: { type: [string, 'null'] }
+        default_fee: { $ref: '#/components/schemas/Money' }
+        default_office_share: { $ref: '#/components/schemas/Money', description: يبدأ بصفر }
+        max_open_orders_per_captain: { type: integer, minimum: 1, maximum: 5, default: 2 }
+        work_day_start: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', default: '06:00' }
+        invoice_show_old_currency: { type: boolean, default: false }
+        alert_sound_enabled: { type: boolean, default: true }
+        waiting_alert_minutes: { type: integer, minimum: 1, default: 10 }
+        late_alert_minutes: { type: integer, minimum: 1, default: 60 }
+        updated_by: { oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }] }
+        updated_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+    SettingsInput:
+      type: object
+      minProperties: 1
+      properties:
+        office_name: { type: string, maxLength: 100 }
+        office_phone: { type: string, maxLength: 30 }
+        default_fee: { $ref: '#/components/schemas/Money' }
+        default_office_share: { $ref: '#/components/schemas/Money' }
+        max_open_orders_per_captain: { type: integer, minimum: 1, maximum: 5 }
+        work_day_start: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        invoice_show_old_currency: { type: boolean }
+        alert_sound_enabled: { type: boolean }
+        waiting_alert_minutes: { type: integer, minimum: 1 }
+        late_alert_minutes: { type: integer, minimum: 1 }
+    PublicSettings:
+      type: object
+      properties:
+        office_name: { type: string }
+        default_fee: { $ref: '#/components/schemas/Money' }
+        max_open_orders_per_captain: { type: integer }
+        work_day_start: { type: string }
+        alert_sound_enabled: { type: boolean }
+        waiting_alert_minutes: { type: integer }
+        late_alert_minutes: { type: integer }
+    CancelReason:
+      type: object
+      properties:
+        id: { type: integer }
+        text: { type: string, example: الزبون ألغى }
+        is_active: { type: boolean }
+    CancelReasonInput:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 100 }
+        is_active: { type: boolean, default: true }
+
+    # ─── اللوحة الرئيسية ───
+    Dashboard:
+      type: object
+      properties:
+        server_time: { $ref: '#/components/schemas/DateTime' }
+        work_day: { type: string, format: date }
+        queue:
+          type: array
+          description: قائمة الانتظار (NEW) — الأقدم أولًا
+          items: { $ref: '#/components/schemas/OrderListItem' }
+        captains:
+          type: object
+          properties:
+            available:
+              type: array
+              description: بترتيب الدور
+              items: { $ref: '#/components/schemas/CaptainWithStatus' }
+            busy:
+              type: array
+              description: المشغولون والممتلئون مع عدد طلباتهم وتأخرهم
+              items: { $ref: '#/components/schemas/CaptainWithStatus' }
+            absent:
+              type: array
+              items: { $ref: '#/components/schemas/CaptainWithStatus' }
+        today_counts:
+          type: object
+          description: طلبات يوم العمل الحالي حسب الحالة
+          properties:
+            NEW: { type: integer }
+            CAPTAIN_WITH: { type: integer }
+            DELIVERED: { type: integer }
+            CANCELLED: { type: integer }
+
+    # ─── سجل العمليات ───
+    EntityType:
+      type: string
+      enum: [order, customer, address, captain, absence, payment, settings, cancel_reason, user]
+    ActivityEvent:
+      type: string
+      enum:
+        - created
+        - updated
+        - assigned
+        - reassigned
+        - unassigned
+        - delivered
+        - cancelled
+        - reopened
+        - share_updated
+        - printed
+        - payment_created
+        - payment_cancelled
+        - absent
+        - present
+        - deactivated
+        - activated
+        - password_set
+        - login_locked
+    ActivityLog:
+      type: object
+      properties:
+        id: { type: integer }
+        entity_type: { $ref: '#/components/schemas/EntityType' }
+        entity_id: { type: integer }
+        order_number: { type: [integer, 'null'] }
+        event: { $ref: '#/components/schemas/ActivityEvent' }
+        before: { type: [object, 'null'], additionalProperties: true, description: الحقول المتغيّرة قبل }
+        after: { type: [object, 'null'], additionalProperties: true, description: الحقول المتغيّرة بعد }
+        user: { oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }] }
+        created_at: { $ref: '#/components/schemas/DateTime' }
+
+# ═════════════════════════════════════════════════════════════════════
+x-realtime:
+  description: |
+    Laravel Reverb عبر Laravel Echo. المصادقة بالتوكن نفسه على `/broadcasting/auth`.
+    الأحداث تُبث بعد الـ commit. حمولة الموظف لا تحمل حقول المدير (حصة المكتب، الرصيد).
+    المطلوب: وصول الحدث للأجهزة أقل من ثانيتين (§7).
+  channels:
+    private-office:
+      description: قناة المكتب لكل المستخدمين الفعّالين
+      events:
+        order.created:
+          description: طلب جديد (§6 التنبيه 04)
+          payload: { $ref: '#/components/schemas/OrderListItem' }
+        order.queued:
+          description: طلب نزل إلى قائمة الانتظار — الحدث الوحيد الذي يشغّل الصوت (§6 التنبيه 01)
+          payload: { order: OrderListItem, play_sound: true }
+        order.updated:
+          description: |
+            أي تغيير على طلب (تعديل، إسناد، تبديل، سحب، توصيل، إلغاء، إعادة فتح).
+            إن كان الطلب مفتوحًا أمام مستخدم آخر تُظهر الواجهة شريط «عُدّل الطلب من جهاز آخر» وزر «تحديث» (§6 التنبيه 05).
+          payload: { order: OrderListItem, changed_by: UserRef, updated_at: DateTime }
+        captain.status_changed:
+          description: تغيّر حال كابتن (إسناد، تحرّر، غياب، حضور، إيقاف)
+          payload: { $ref: '#/components/schemas/CaptainWithStatus' }
+        settings.updated:
+          description: تغيّرت الإعدادات التشغيلية
+          payload: { $ref: '#/components/schemas/PublicSettings' }
+    private-user.{id}:
+      description: قناة خاصة بكل مستخدم
+      events:
+        user.deactivated:
+          description: أُوقف الحساب؛ تخرج الواجهة فورًا (§4.3)
+          payload: { user_id: integer }
+  fallback: |
+    إن انقطع الاتصال اللحظي: شريط أصفر «التحديث اللحظي مقطوع»، واستدعاء `GET /dashboard` كل 30 ثانية
+    حتى يعود، ثم جلب الحالة كاملة من الخادم (§3.5، §6 التنبيه 07).

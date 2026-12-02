@@ -26,7 +26,7 @@ class FirstManagerSeeder extends Seeder
             ['email' => Str::lower(trim($email))],
             [
                 'name' => config('auth.first_manager.name'),
-                'role' => UserRole::Manager,
+                'role' => UserRole::Admin,
                 'is_active' => true,
             ],
         );

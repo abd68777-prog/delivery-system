@@ -18,19 +18,37 @@
         </include>
     </source>
     <php>
-        <env name="APP_ENV" value="testing"/>
-        <env name="APP_LOCALE" value="ar"/>
-        <env name="FRONTEND_URL" value="http://localhost:3000"/>
+        <!-- force="true" on both env and server: the Docker containers set these as real
+             environment variables (seen by Laravel via $_SERVER), and tests must never
+             use the dev database, Redis or Reverb. -->
+        <env name="APP_ENV" value="testing" force="true"/>
+        <server name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_LOCALE" value="ar" force="true"/>
+        <server name="APP_LOCALE" value="ar" force="true"/>
+        <env name="APP_TIMEZONE" value="Asia/Damascus" force="true"/>
+        <server name="APP_TIMEZONE" value="Asia/Damascus" force="true"/>
+        <env name="FRONTEND_URL" value="http://localhost:3000" force="true"/>
+        <server name="FRONTEND_URL" value="http://localhost:3000" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
-        <env name="BROADCAST_CONNECTION" value="null"/>
-        <env name="CACHE_STORE" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
-        <env name="DB_URL" value=""/>
-        <env name="MAIL_MAILER" value="array"/>
-        <env name="QUEUE_CONNECTION" value="sync"/>
-        <env name="SESSION_DRIVER" value="array"/>
+        <env name="BROADCAST_CONNECTION" value="null" force="true"/>
+        <server name="BROADCAST_CONNECTION" value="null" force="true"/>
+        <env name="CACHE_STORE" value="array" force="true"/>
+        <server name="CACHE_STORE" value="array" force="true"/>
+        <!-- MySQL test database (created by docker/mysql/init). Run tests with:
+             docker compose exec app php artisan test -->
+        <env name="DB_CONNECTION" value="mysql" force="true"/>
+        <server name="DB_CONNECTION" value="mysql" force="true"/>
+        <env name="DB_DATABASE" value="delivery_testing" force="true"/>
+        <server name="DB_DATABASE" value="delivery_testing" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+        <server name="DB_URL" value="" force="true"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
+        <server name="MAIL_MAILER" value="array" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <server name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <env name="SESSION_DRIVER" value="array" force="true"/>
+        <server name="SESSION_DRIVER" value="array" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

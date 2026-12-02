@@ -140,6 +140,21 @@ docker compose exec app bash
 docker compose up -d --build
 ```
 
+### الاختبارات وأدوات الجودة
+
+الاختبارات بتشتغل جوا Docker على قاعدة MySQL منفصلة اسمها `delivery_testing`، وما بتلمس قاعدة التطوير أبداً (الـ tests بترفض تشتغل على أي قاعدة اسمها ما بينتهي بـ `_testing`):
+
+```bash
+docker compose exec app php artisan test
+vendor/bin/pint                                # التنسيق
+vendor/bin/phpstan analyse --memory-limit=1G   # التحليل الثابت (Larastan)
+```
+
+> إذا كان volume تبع MySQL قديم (قبل ما ينضاف `docker/mysql/init`)، أنشئ قاعدة الاختبار مرة وحدة:
+> ```bash
+> docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < docker/mysql/init/01-testing-database.sql
+> ```
+
 بعد تعديل كود الـ queue jobs لازم تعيد تشغيل الـ worker:
 
 ```bash

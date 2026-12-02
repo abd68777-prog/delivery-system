@@ -3,11 +3,13 @@
 namespace App\Enums;
 
 /**
- * User roles.
- *
- * TODO: add the remaining roles from openapi.yaml once it is ready.
+ * User roles (openapi.yaml: Role).
  */
 enum UserRole: string
 {
-    case Manager = 'manager';
+    /** المدير */
+    case Admin = 'admin';
+
+    /** الموظف */
+    case Staff = 'staff';
 }

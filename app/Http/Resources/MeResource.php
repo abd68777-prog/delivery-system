@@ -12,6 +12,13 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class MeResource extends JsonResource
 {
     /**
+     * GET /api/v1/me is a flat object, not wrapped in "data" (agreed with the frontend).
+     *
+     * @var string|null
+     */
+    public static $wrap = null;
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array

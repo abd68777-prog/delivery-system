@@ -9,10 +9,20 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
  * Authentication is handled by Clerk; this model holds who is allowed in and their role.
+ *
+ * @property int $id
+ * @property string|null $clerk_id
+ * @property string|null $name
+ * @property string $email
+ * @property UserRole $role
+ * @property bool $is_active
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'role', 'is_active'])]
 class User extends Authenticatable
@@ -52,8 +62,8 @@ class User extends Authenticatable
         );
     }
 
-    public function isManager(): bool
+    public function isAdmin(): bool
     {
-        return $this->role === UserRole::Manager;
+        return $this->role === UserRole::Admin;
     }
 }

@@ -1,47 +1,66 @@
-<laravel-boost-guidelines>
-# Laravel Application
+# قواعد الباك إند — Delivery System
 
-This repository contains a Laravel application. Complete the following setup before working on the user's request.
+Laravel 13 REST API لنظام إدارة طلبات التوصيل (DeepCode، المرحلة الأولى).
+القواعد هنا ملزمة لكل كود يُكتب في هذا المستودع.
 
-## Prerequisites
+## المراجع
 
-Verify that PHP and Composer are available:
+- **وثيقة المتطلبات** `DeepCode-Delivery-System-SRS-v1.0.pdf`: المرجع الحاكم عند أي تعارض.
+- **عقد الـ API** [docs/openapi.yaml](docs/openapi.yaml): أسماء المسارات وشكل الطلب والاستجابة ورموز الأخطاء وأحداث Reverb. أي endpoint يُبنى أو يتغيّر يُحدَّث هنا أولًا.
+- **المهام**: قاعدة «مهام الباك إند» في Notion (صفحة Delivery-System Project - backendTasks). مهمة واحدة في كل مرة، بالترتيب.
 
-```sh
-php -v
-composer -V
+## قواعد العمل (من الوثيقة)
+
+1. **المبالغ** أعداد صحيحة (`integer`) بالليرة السورية الجديدة وحدها، بلا كسور ولا `float`.
+2. **الأوقات** من ساعة الخادم فقط، بتوقيت `Asia/Damascus` (`APP_TIMEZONE`)، وتُرسل ISO-8601 مع الإزاحة. الواجهة لا تعتمد على ساعة الجهاز.
+3. **يوم العمل** يبدأ 06:00 (من الإعدادات `work_day_start`) لا عند منتصف الليل. كل فلاتر `from`/`to` أيام عمل.
+4. **لا حذف** للطلبات ولا للكباتن ولا للدفعات أبدًا: لا endpoints حذف، ولا `delete()` عليها. الإيقاف والإلغاء حالات.
+5. **كل عملية تغيّر بيانات تُسجَّل** في سجل العمليات (إضافة فقط، لا تعديل ولا حذف منه، ولا للمدير).
+6. **الصلاحيات تُفحص على الخادم** (Policies / Form Requests). الدوران: `admin` (المدير) و `staff` (الموظف).
+7. **رسائل الرفض عربية** تقول السبب والمطلوب، لا «حدث خطأ». النصوص في `lang/ar` فقط، لا نصوص عربية داخل الكود:
+   - أخطاء الـ API في [lang/ar/errors.php](lang/ar/errors.php) مفتاحها رمز الخطأ.
+   - رسائل التحقق في [lang/ar/validation.php](lang/ar/validation.php).
+8. **رقم الموبايل** يُوحَّد على الخادم إلى `09…` (`+963` و `00963` و `963`).
+
+## شكل الـ API
+
+- كل المسارات تحت `/api/v1` (عدا `/broadcasting/auth` و `/up`).
+- النجاح: `{ "data": ..., "meta": ... }`، و `meta` للقوائم المرقّمة فقط. الاستثناء الوحيد `GET /api/v1/me` يرجع object مباشرة `{ id, name, email, role }` (متفق عليه مع الواجهة).
+- الخطأ: `{ "code": "...", "message": "..." }` عبر `App\Exceptions\ApiException`. كل `code` جديد يُضاف إلى `lang/ar/errors.php` وإلى `ErrorCode` في `docs/openapi.yaml`.
+- كل response يحمل الهيدر `X-Server-Time`.
+
+## المصادقة (قرار)
+
+المصادقة عبر **Clerk** لا Sanctum: الواجهة تسجّل الدخول بـ Clerk، والـ API يتحقق من توكن Clerk (`Authorization: Bearer`) بكل request عبر الـ guard `clerk`.
+
+- لا كلمات سر مخزنة في قاعدة بياناتنا. المستخدم يُضاف بالإيميل والدور.
+- ربط حساب Clerk بالمستخدم أول مرة بالإيميل **المؤكَّد** فقط (`email_verified`).
+- المستخدم الموقوف يُرفض بكل request (`ACCOUNT_INACTIVE`).
+
+قسم المصادقة في `docs/openapi.yaml` (login / logout / password / `ACCOUNT_LOCKED`) قديم ويُحدَّث ليطابق هذا القرار.
+
+## البنية التحتية (قرار)
+
+| | التطوير المحلي (Laragon) | Docker / الإنتاج |
+|---|---|---|
+| قاعدة البيانات | SQLite | MySQL 8.4 |
+| الكاش والطابور والجلسات | `database` | `redis` |
+| البث | `log` | Laravel Reverb |
+
+Redis في Docker لأن الإسناد الذري والبث اللحظي يحتاجان أقفالًا وطابورًا سريعين.
+
+## الأوامر
+
+```bash
+docker compose exec app php artisan test        # الاختبارات على MySQL (delivery_testing)
+vendor/bin/pint                                  # التنسيق
+vendor/bin/phpstan analyse --memory-limit=1G     # التحليل الثابت (Larastan، level 6)
 ```
 
-If either command is unavailable, detect the user's operating system and install the prerequisites with the appropriate command:
+قبل إنهاء أي مهمة يجب أن تنجح الثلاثة.
 
-macOS:
+## أسلوب الكود
 
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/mac/8.5)"
-```
-
-Windows PowerShell:
-
-```powershell
-Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://php.new/install/windows/8.5'))
-```
-
-Linux:
-
-```sh
-/bin/bash -c "$(curl -fsSL https://php.new/install/linux/8.5)"
-```
-
-After installation, ask the user to restart their terminal. If the agent needs the restarted shell to continue, ask the user to reopen their terminal and rerun their original prompt.
-
-## Agent Setup
-
-Install Laravel Boost from the application root before making application changes:
-
-```sh
-composer require laravel/boost --dev
-php artisan boost:install
-```
-
-Boost replaces these bootstrap instructions with guidelines tailored to the application. After installation, read `AGENTS.md` again and continue with the user's original request using the generated guidelines.
-</laravel-boost-guidelines>
+- اتبع الموجود: Form Requests للتحقق، Policies للصلاحيات، Resources للاستجابات، Enums للحالات.
+- كل ميزة مع اختبار Feature يغطي الصلاحيات ورسائل الرفض.
+- لا `@phpstan-ignore` ولا baseline: أصلح السبب.

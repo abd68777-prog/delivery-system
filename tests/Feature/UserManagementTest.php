@@ -19,21 +19,21 @@ class UserManagementTest extends TestCase
         parent::setUp();
 
         $this->setUpClerk();
-        $this->manager = User::factory()->linked()->create();
+        $this->manager = User::factory()->admin()->linked()->create();
     }
 
     #[Test]
     public function a_manager_adds_a_user_by_email_and_role(): void
     {
         $this->actingAsClerkUser($this->manager)
-            ->postJson('/api/v1/users', ['email' => '  New.Driver@Example.com ', 'role' => 'manager'])
+            ->postJson('/api/v1/users', ['email' => '  New.Driver@Example.com ', 'role' => 'staff'])
             ->assertCreated()
-            ->assertJson([
+            ->assertJson(['data' => [
                 'email' => 'new.driver@example.com',
-                'role' => 'manager',
+                'role' => 'staff',
                 'is_active' => true,
                 'has_signed_in' => false,
-            ]);
+            ]]);
 
         $this->assertDatabaseHas('users', ['email' => 'new.driver@example.com', 'clerk_id' => null]);
     }
@@ -56,6 +56,21 @@ class UserManagementTest extends TestCase
     }
 
     #[Test]
+    public function staff_cannot_manage_users(): void
+    {
+        $staff = User::factory()->linked()->create();
+
+        $this->actingAsClerkUser($staff)->getJson('/api/v1/users')
+            ->assertForbidden()
+            ->assertExactJson(['code' => 'FORBIDDEN', 'message' => __('errors.FORBIDDEN')]);
+
+        $this->actingAsClerkUser($staff)->postJson('/api/v1/users', ['email' => 'x@example.com', 'role' => 'staff'])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('users', ['email' => 'x@example.com']);
+    }
+
+    #[Test]
     public function a_manager_lists_users(): void
     {
         User::factory()->count(2)->create();
@@ -63,7 +78,7 @@ class UserManagementTest extends TestCase
         $this->actingAsClerkUser($this->manager)
             ->getJson('/api/v1/users')
             ->assertOk()
-            ->assertJsonCount(3);
+            ->assertJsonCount(3, 'data');
     }
 
     #[Test]
@@ -74,7 +89,7 @@ class UserManagementTest extends TestCase
         $this->actingAsClerkUser($this->manager)
             ->patchJson("/api/v1/users/{$driver->id}", ['is_active' => false])
             ->assertOk()
-            ->assertJsonPath('is_active', false);
+            ->assertJsonPath('data.is_active', false);
 
         $this->actingAsClerkUser($driver)
             ->getJson('/api/v1/me')
