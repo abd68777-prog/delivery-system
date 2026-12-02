@@ -6,6 +6,8 @@ use App\Auth\ClerkUserResolver;
 use App\Enums\EntityType;
 use App\Enums\Permission;
 use App\Models\CancelReason;
+use App\Models\Customer;
+use App\Models\CustomerAddress;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -59,6 +61,8 @@ class AppServiceProvider extends ServiceProvider
             EntityType::User->value => User::class,
             EntityType::Settings->value => Setting::class,
             EntityType::CancelReason->value => CancelReason::class,
+            EntityType::Customer->value => Customer::class,
+            EntityType::Address->value => CustomerAddress::class,
         ]);
     }
 }

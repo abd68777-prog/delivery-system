@@ -317,6 +317,57 @@ const settings = folder('الإعدادات', [
     }),
 ]);
 
+const customers = folder('الزبائن', [
+    api('إضافة زبون', 'POST', '/api/v1/customers', {
+        description: 'الموبايل بأي صيغة (+963 / 00963 / 09…) ويُحفظ 09…. رقم مسجّل = 409 MOBILE_TAKEN.',
+        pre() {
+            // A new mobile each run, so the request can be sent again.
+            pm.environment.set('customer_mobile', '0944' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));
+        },
+        body: { name: 'أبو أحمد', mobile: '{{customer_mobile}}' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.test('mobile normalized', () => pm.expect(pm.response.json().data.mobile).to.match(/^09\d{8}$/));
+            pm.environment.set('customer_id', pm.response.json().data.id);
+        },
+    }),
+
+    api('البحث عن زبون برقم الموبايل (شاشة الطلب الجديد)', 'GET', '/api/v1/customers/lookup', {
+        description: 'زبون موجود = 200 مع عناوينه الظاهرة (آخر استخدام أولًا)؛ رقم جديد = 404 CUSTOMER_NOT_FOUND مع context.normalized_mobile.',
+        query: [{ key: 'mobile', value: '{{customer_mobile}}' }],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('the same customer', () => pm.expect(pm.response.json().data.id).to.equal(pm.environment.get('customer_id')));
+            pm.test('with addresses', () => pm.expect(pm.response.json().data.addresses).to.be.an('array'));
+        },
+    }),
+
+    api('قائمة الزبائن مع بحث بالاسم أو الرقم', 'GET', '/api/v1/customers', {
+        query: [{ key: 'q', value: 'أحمد' }, { key: 'page', value: '1' }, { key: 'per_page', value: '25' }],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('paginated', () => pm.expect(pm.response.json().meta).to.include.keys('current_page', 'total'));
+        },
+    }),
+
+    api('ملف الزبون', 'GET', '/api/v1/customers/{{customer_id}}', {
+        query: [{ key: 'include_hidden_addresses', value: 'false' }],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('has orders_count', () => pm.expect(pm.response.json().data.orders_count).to.be.a('number'));
+        },
+    }),
+
+    api('تعديل الزبون', 'PUT', '/api/v1/customers/{{customer_id}}', {
+        description: 'لا يغيّر الطلبات القديمة ولا فواتيرها (الطلب يحمل نسخة).',
+        body: { name: 'أبو أحمد الحلبي', mobile: '{{customer_mobile}}' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('renamed', () => pm.expect(pm.response.json().data.name).to.equal('أبو أحمد الحلبي'));
+        },
+    }),
+], 'للدورين. الإضافة تحفظ {{customer_id}} و{{customer_mobile}} للطلبات التالية.');
+
 const activityLogs = folder('سجل العمليات', [
     api('سجل العمليات (قراءة فقط)', 'GET', '/api/v1/activity-logs', {
         auth: bearer('admin_token'),
@@ -401,11 +452,11 @@ const collection = {
     },
     auth: bearer('token'),
     event: events({ test: collectionTest }),
-    item: [system, auth, users, settings, activityLogs, scenarios],
+    item: [system, auth, users, settings, customers, activityLogs, scenarios],
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
-const saved = ['me_id', 'user_id', 'cancel_reason_id'];
+const saved = ['me_id', 'user_id', 'cancel_reason_id', 'customer_id', 'customer_mobile'];
 
 function environment(id, name, baseUrl) {
     return {

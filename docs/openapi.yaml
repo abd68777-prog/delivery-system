@@ -205,6 +205,9 @@ paths:
     get:
       tags: [الزبائن]
       summary: قائمة الزبائن مع بحث بالاسم أو الرقم
+      description: |
+        الأحدث أولًا، دون العناوين. `q` يطابق جزءًا من الاسم، أو الرقم كاملًا بأي صيغة،
+        أو جزءًا من الرقم (3 أرقام فأكثر، و`+963 955` يُفهم `0955`).
       operationId: listCustomers
       parameters:
         - name: q
@@ -226,10 +229,11 @@ paths:
                     items: { $ref: '#/components/schemas/Customer' }
                   meta: { $ref: '#/components/schemas/PaginationMeta' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
     post:
       tags: [الزبائن]
       summary: إضافة زبون
-      description: الاسم إجباري ولو كان لقبًا. الموبايل يُوحَّد ويجب أن يكون فريدًا.
+      description: الاسم إجباري ولو كان لقبًا. الموبايل يُوحَّد ويجب أن يكون فريدًا. تُسجَّل الإضافة.
       operationId: createCustomer
       requestBody:
         required: true
@@ -251,7 +255,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               example:
-                message: هذا الرقم مسجّل للزبون «أبو أحمد»
+                message: هذا الرقم مسجّل للزبون «أبو أحمد».
                 code: MOBILE_TAKEN
                 context: { customer_id: 12 }
         '422': { $ref: '#/components/responses/ValidationError' }
@@ -287,6 +291,7 @@ paths:
                 message: لا يوجد زبون بهذا الرقم، أدخل اسمه لإضافته
                 code: CUSTOMER_NOT_FOUND
                 context: { normalized_mobile: '0944123456' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   /customers/{customer}:
@@ -314,7 +319,9 @@ paths:
     put:
       tags: [الزبائن]
       summary: تعديل الزبون
-      description: لا يغيّر الطلبات القديمة ولا فواتيرها؛ الطلب يحمل نسخة من الاسم والعنوان.
+      description: |
+        لا يغيّر الطلبات القديمة ولا فواتيرها؛ الطلب يحمل نسخة من الاسم والرقم والعنوان.
+        رقم زبون آخر يُرفض بـ 409 `MOBILE_TAKEN` (مع `context.customer_id`). يُسجَّل ما تغيّر فقط.
       operationId: updateCustomer
       requestBody:
         required: true
@@ -1868,7 +1875,7 @@ components:
         id: { type: integer }
         name: { type: string, example: أبو أحمد }
         mobile: { $ref: '#/components/schemas/Mobile' }
-        orders_count: { type: integer }
+        orders_count: { type: integer, description: كل طلباته بأي حالة }
         created_at: { $ref: '#/components/schemas/DateTime' }
     CustomerDetail:
       allOf:
@@ -1877,7 +1884,7 @@ components:
           properties:
             addresses:
               type: array
-              description: الظاهرة مرتبة بآخر استخدام
+              description: الظاهرة مرتبة بآخر استخدام (غير المستخدمة بعدها، الأحدث أولًا). المخفية فقط مع include_hidden_addresses
               items: { $ref: '#/components/schemas/Address' }
     CustomerInput:
       type: object

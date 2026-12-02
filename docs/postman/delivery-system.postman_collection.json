@@ -991,6 +991,257 @@
       ]
     },
     {
+      "name": "الزبائن",
+      "description": "للدورين. الإضافة تحفظ {{customer_id}} و{{customer_mobile}} للطلبات التالية.",
+      "item": [
+        {
+          "name": "إضافة زبون",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A new mobile each run, so the request can be sent again.",
+                  "pm.environment.set('customer_mobile', '0944' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('mobile normalized', () => pm.expect(pm.response.json().data.mobile).to.match(/^09\\d{8}$/));",
+                  "pm.environment.set('customer_id', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/customers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers"
+              ]
+            },
+            "description": "الموبايل بأي صيغة (+963 / 00963 / 09…) ويُحفظ 09…. رقم مسجّل = 409 MOBILE_TAKEN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"أبو أحمد\",\n  \"mobile\": \"{{customer_mobile}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "البحث عن زبون برقم الموبايل (شاشة الطلب الجديد)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('the same customer', () => pm.expect(pm.response.json().data.id).to.equal(pm.environment.get('customer_id')));",
+                  "pm.test('with addresses', () => pm.expect(pm.response.json().data.addresses).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/customers/lookup?mobile={{customer_mobile}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "lookup"
+              ],
+              "query": [
+                {
+                  "key": "mobile",
+                  "value": "{{customer_mobile}}"
+                }
+              ]
+            },
+            "description": "زبون موجود = 200 مع عناوينه الظاهرة (آخر استخدام أولًا)؛ رقم جديد = 404 CUSTOMER_NOT_FOUND مع context.normalized_mobile."
+          }
+        },
+        {
+          "name": "قائمة الزبائن مع بحث بالاسم أو الرقم",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('paginated', () => pm.expect(pm.response.json().meta).to.include.keys('current_page', 'total'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/customers?q=أحمد&page=1&per_page=25",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "أحمد"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "25"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "ملف الزبون",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('has orders_count', () => pm.expect(pm.response.json().data.orders_count).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/customers/{{customer_id}}?include_hidden_addresses=false",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "{{customer_id}}"
+              ],
+              "query": [
+                {
+                  "key": "include_hidden_addresses",
+                  "value": "false"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "تعديل الزبون",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('renamed', () => pm.expect(pm.response.json().data.name).to.equal('أبو أحمد الحلبي'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/customers/{{customer_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "customers",
+                "{{customer_id}}"
+              ]
+            },
+            "description": "لا يغيّر الطلبات القديمة ولا فواتيرها (الطلب يحمل نسخة).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"أبو أحمد الحلبي\",\n  \"mobile\": \"{{customer_mobile}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "سجل العمليات",
       "item": [
         {

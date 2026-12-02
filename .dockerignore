@@ -19,3 +19,9 @@ database/database.sqlite
 !.env.example
 docker-compose*.yml
 *.log
+
+# Postman local workspace files (not part of the app)
+.postman
+postman
+docs/postman/Delivery System API v1
+docs/postman/*.environment.yaml

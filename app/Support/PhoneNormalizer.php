@@ -97,7 +97,7 @@ class PhoneNormalizer
     /**
      * Arabic-Indic and Persian digits -> 0-9.
      */
-    private static function westernDigits(string $value): string
+    public static function westernDigits(string $value): string
     {
         return strtr($value, [
             "\u{0660}" => '0', "\u{0661}" => '1', "\u{0662}" => '2', "\u{0663}" => '3', "\u{0664}" => '4',

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\CancelReasonController;
+use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\SettingsController;
@@ -29,6 +30,13 @@ Route::prefix('v1')->group(function () {
         Route::get('cancel-reasons', [CancelReasonController::class, 'index'])->name('cancel-reasons.index');
         Route::post('cancel-reasons', [CancelReasonController::class, 'store'])->name('cancel-reasons.store');
         Route::put('cancel-reasons/{reason}', [CancelReasonController::class, 'update'])->name('cancel-reasons.update');
+
+        // lookup before {customer}, so "lookup" is not taken for an id.
+        Route::get('customers/lookup', [CustomerController::class, 'lookup'])->name('customers.lookup');
+        Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
+        Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
+        Route::get('customers/{customer}', [CustomerController::class, 'show'])->whereNumber('customer')->name('customers.show');
+        Route::put('customers/{customer}', [CustomerController::class, 'update'])->whereNumber('customer')->name('customers.update');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

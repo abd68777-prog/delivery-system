@@ -209,7 +209,11 @@ return [
         // Cancellation reasons
         'text' => 'نص السبب',
 
+        // Customers
+        'mobile' => 'رقم الموبايل',
+
         // Filters
+        'q' => 'البحث',
         'order_number' => 'رقم الطلب',
         'user_id' => 'المستخدم',
         'entity_type' => 'نوع السجل',
