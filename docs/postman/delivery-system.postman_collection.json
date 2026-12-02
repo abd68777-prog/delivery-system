@@ -1823,7 +1823,7 @@
     },
     {
       "name": "الطلبات",
-      "description": "إنشاء الطلب للدورين. العنوان من عناوين الزبون الظاهرة ({{address_id}} من فولدر الزبائن).",
+      "description": "إنشاء الطلب والإسناد والتبديل والسحب للدورين. العنوان من عناوين الزبون الظاهرة.",
       "item": [
         {
           "name": "إضافة عنوان للزبون",
@@ -1935,6 +1935,213 @@
                   "language": "json"
                 }
               }
+            }
+          }
+        },
+        {
+          "name": "إسناد كابتن لطلب في قائمة الانتظار (NEW → CAPTAIN_WITH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('with the captain', () => pm.expect(pm.response.json().data.status).to.equal('CAPTAIN_WITH'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/assign",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "assign"
+              ]
+            },
+            "description": "الكابتن المشغول يحتاج confirm_busy=true. الممتلئ 409 CAPTAIN_LIMIT_REACHED، والطلب يبقى في الانتظار.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"captain_id\": \"{{captain_id}}\",\n  \"confirm_busy\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "إضافة كابتن",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('captain2_mobile', '0933' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('captain2_id', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/captains",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "captains"
+              ]
+            },
+            "description": "كابتن ثانٍ للتبديل.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"سامر الكابتن\",\n  \"mobile\": \"{{captain2_mobile}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "تبديل الكابتن (CAPTAIN_WITH → CAPTAIN_WITH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('the new captain', () => pm.expect(pm.response.json().data.captain.id).to.equal(pm.environment.get('captain2_id')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/reassign",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "reassign"
+              ]
+            },
+            "description": "القواعد نفسها للكابتن الجديد، والسابق يعود متاحًا إن لم يبقَ معه طلب.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"captain_id\": \"{{captain2_id}}\",\n  \"confirm_busy\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "سحب الكابتن دون بديل (CAPTAIN_WITH → NEW)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('waiting again', () => pm.expect(pm.response.json().data.status).to.equal('NEW'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/unassign",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "unassign"
+              ]
             }
           }
         }

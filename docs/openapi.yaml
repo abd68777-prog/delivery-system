@@ -870,7 +870,9 @@ paths:
         الانتقال 03. فحص الحد بعملية ذرية على الخادم، فلا يتجاوزه موظفان من جهازين في اللحظة نفسها:
         يُقبل الأول، ويُرفض الثاني بـ `CAPTAIN_LIMIT_REACHED` ويبقى طلبه كما هو.
         الكابتن المشغول يتطلب `confirm_busy: true`، وإلا يعود `CAPTAIN_BUSY_CONFIRM_REQUIRED`
-        مع عنوان طلبه الحالي لعرض التأكيد.
+        مع عنوان طلبه الحالي لعرض التأكيد. الغائب `CAPTAIN_ABSENT` والموقوف `CAPTAIN_INACTIVE`.
+        طلب ليس في الانتظار = `INVALID_TRANSITION`. `assigned_at` يُضبط الآن، و`delivery_method`
+        الافتراضي `print` لكابتن متاح و`whatsapp` لمشغول. يُسجَّل (assigned).
       operationId: assignOrder
       requestBody:
         required: true
@@ -886,6 +888,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/AssignmentConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -895,7 +898,9 @@ paths:
     post:
       tags: [الطلبات]
       summary: تبديل الكابتن (CAPTAIN_WITH → CAPTAIN_WITH)
-      description: الانتقال 04. القواعد نفسها للكابتن الجديد، ويعود السابق متاحًا إن لم يبقَ معه طلب مفتوح.
+      description: |
+        الانتقال 04. القواعد نفسها للكابتن الجديد، ويعود السابق متاحًا (آخر الدور) إن لم يبقَ معه طلب مفتوح.
+        الكابتن نفسه = 422 على `captain_id`. يُسجَّل (reassigned).
       operationId: reassignOrder
       requestBody:
         required: true
@@ -911,6 +916,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/AssignmentConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -920,7 +926,7 @@ paths:
     post:
       tags: [الطلبات]
       summary: سحب الكابتن دون بديل (CAPTAIN_WITH → NEW)
-      description: الانتقال 05. يعود الطلب إلى قائمة الانتظار.
+      description: الانتقال 05. يعود الطلب إلى قائمة الانتظار، ويتحرّر الكابتن إن لم يبقَ معه طلب مفتوح. يُسجَّل (unassigned).
       operationId: unassignOrder
       responses:
         '200':
@@ -931,6 +937,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OrderStateConflict' }
 
   /orders/{order}/deliver:

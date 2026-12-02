@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AssignOrderRequest;
 use App\Http\Requests\StoreOrderRequest;
 use App\Http\Resources\OrderDetailResource;
 use App\Models\Order;
 use App\Services\OrderService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Orders (SRS §2, screen 03).
@@ -27,6 +31,36 @@ class OrderController extends Controller
         return (new OrderDetailResource($this->forDetail($order)))
             ->response()
             ->setStatusCode($created ? 201 : 200);
+    }
+
+    /**
+     * Transition 03: a waiting order to a captain.
+     */
+    public function assign(AssignOrderRequest $request, Order $order): OrderDetailResource
+    {
+        $order = $this->orders->assign($order, $request->captainId(), $request->confirmBusy(), $request->deliveryMethod(), $request->user());
+
+        return new OrderDetailResource($this->forDetail($order));
+    }
+
+    /**
+     * Transition 04: another captain.
+     */
+    public function reassign(AssignOrderRequest $request, Order $order): OrderDetailResource
+    {
+        $order = $this->orders->reassign($order, $request->captainId(), $request->confirmBusy(), $request->deliveryMethod(), $request->user());
+
+        return new OrderDetailResource($this->forDetail($order));
+    }
+
+    /**
+     * Transition 05: back to the waiting list.
+     */
+    public function unassign(Request $request, Order $order): OrderDetailResource
+    {
+        Gate::authorize(Permission::OrdersManage->value);
+
+        return new OrderDetailResource($this->forDetail($this->orders->unassign($order, $request->user())));
     }
 
     private function forDetail(Order $order): Order

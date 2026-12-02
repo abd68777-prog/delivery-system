@@ -60,6 +60,9 @@ Route::prefix('v1')->group(function () {
 
         // Orders: status changes only through OrderStateMachine.
         Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
+        Route::post('orders/{order}/assign', [OrderController::class, 'assign'])->name('orders.assign');
+        Route::post('orders/{order}/reassign', [OrderController::class, 'reassign'])->name('orders.reassign');
+        Route::post('orders/{order}/unassign', [OrderController::class, 'unassign'])->name('orders.unassign');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

@@ -510,7 +510,45 @@ const orders = folder('الطلبات', [
             pm.environment.set('order_updated_at', order.updated_at);
         },
     }),
-], 'إنشاء الطلب للدورين. العنوان من عناوين الزبون الظاهرة ({{address_id}} من فولدر الزبائن).');
+
+    api('إسناد كابتن لطلب في قائمة الانتظار (NEW → CAPTAIN_WITH)', 'POST', '/api/v1/orders/{{order_id}}/assign', {
+        description: 'الكابتن المشغول يحتاج confirm_busy=true. الممتلئ 409 CAPTAIN_LIMIT_REACHED، والطلب يبقى في الانتظار.',
+        body: { captain_id: '{{captain_id}}', confirm_busy: true },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('with the captain', () => pm.expect(pm.response.json().data.status).to.equal('CAPTAIN_WITH'));
+        },
+    }),
+
+    api('إضافة كابتن', 'POST', '/api/v1/captains', {
+        auth: bearer('admin_token'),
+        description: 'كابتن ثانٍ للتبديل.',
+        pre() {
+            pm.environment.set('captain2_mobile', '0933' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));
+        },
+        body: { name: 'سامر الكابتن', mobile: '{{captain2_mobile}}' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.environment.set('captain2_id', pm.response.json().data.id);
+        },
+    }),
+
+    api('تبديل الكابتن (CAPTAIN_WITH → CAPTAIN_WITH)', 'POST', '/api/v1/orders/{{order_id}}/reassign', {
+        description: 'القواعد نفسها للكابتن الجديد، والسابق يعود متاحًا إن لم يبقَ معه طلب.',
+        body: { captain_id: '{{captain2_id}}', confirm_busy: true },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('the new captain', () => pm.expect(pm.response.json().data.captain.id).to.equal(pm.environment.get('captain2_id')));
+        },
+    }),
+
+    api('سحب الكابتن دون بديل (CAPTAIN_WITH → NEW)', 'POST', '/api/v1/orders/{{order_id}}/unassign', {
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('waiting again', () => pm.expect(pm.response.json().data.status).to.equal('NEW'));
+        },
+    }),
+], 'إنشاء الطلب والإسناد والتبديل والسحب للدورين. العنوان من عناوين الزبون الظاهرة.');
 
 const activityLogs = folder('سجل العمليات', [
     api('سجل العمليات (قراءة فقط)', 'GET', '/api/v1/activity-logs', {
@@ -641,7 +679,7 @@ const collection = {
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
-const saved = ['me_id', 'user_id', 'cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_updated_at', 'order_customer_id', 'order_address_id'];
+const saved = ['me_id', 'user_id', 'cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_updated_at', 'order_customer_id', 'order_address_id', 'captain2_id', 'captain2_mobile'];
 
 function environment(id, name, baseUrl) {
     return {

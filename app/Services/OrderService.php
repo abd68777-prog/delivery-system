@@ -4,15 +4,23 @@ namespace App\Services;
 
 use App\Enums\DeliveryMethod;
 use App\Enums\ErrorCode;
+use App\Enums\OrderTransition;
 use App\Exceptions\ApiException;
+use App\Models\Captain;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Creating orders (SRS §2.1, §2.2, §2.7, §2.8, §4.4).
+ * Creating orders and giving them to captains (SRS §2.1, §2.2, §2.4, §2.7,
+ * §2.8, §3.4, §4.4).
+ *
+ * Locks are always taken in the same order so parallel requests wait for
+ * each other instead of deadlocking: address, order, captains (by id), then
+ * the number counter.
  */
 class OrderService
 {
@@ -94,5 +102,90 @@ class OrderService
 
             return $order;
         }, self::DEADLOCK_ATTEMPTS));
+    }
+
+    /**
+     * Transition 03: give a waiting order to a captain. Two devices giving
+     * the last free place of a captain at the same moment: the captain row
+     * lock makes the second one see the new count (CAPTAIN_LIMIT_REACHED),
+     * and its order stays waiting, unchanged.
+     */
+    public function assign(Order $order, int $captainId, bool $confirmBusy, ?string $deliveryMethod, User $by): Order
+    {
+        return DB::transaction(function () use ($order, $captainId, $confirmBusy, $deliveryMethod, $by) {
+            $locked = $this->lockOrder($order, OrderTransition::Assign, $by);
+            $checked = $this->assignment->lockForNewOrder($captainId, $confirmBusy);
+
+            return $this->machine->apply($locked, OrderTransition::Assign, $by, $checked['captain'], [
+                'delivery_method' => $deliveryMethod ?? $this->defaultDeliveryMethod($checked['open_orders'])->value,
+            ]);
+        }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
+     * Transition 04: another captain takes the order, with the same checks.
+     * The previous captain becomes available again (end of the queue) when
+     * this was their last open order.
+     */
+    public function reassign(Order $order, int $captainId, bool $confirmBusy, ?string $deliveryMethod, User $by): Order
+    {
+        return DB::transaction(function () use ($order, $captainId, $confirmBusy, $deliveryMethod, $by) {
+            $locked = $this->lockOrder($order, OrderTransition::Reassign, $by);
+
+            if ($locked->captain_id === $captainId) {
+                throw ValidationException::withMessages(['captain_id' => __('validation.custom.captain_id.different')]);
+            }
+
+            // Both captains, by id: two opposite swaps at the same moment
+            // cannot each hold the captain the other one needs.
+            Captain::query()->whereKey(array_filter([$locked->captain_id, $captainId]))->orderBy('id')->lockForUpdate()->get();
+
+            $checked = $this->assignment->lockForNewOrder($captainId, $confirmBusy);
+
+            return $this->machine->apply($locked, OrderTransition::Reassign, $by, $checked['captain'], [
+                'delivery_method' => $deliveryMethod ?? $this->defaultDeliveryMethod($checked['open_orders'])->value,
+            ]);
+        }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
+     * Transition 05: take the captain off; the order waits again.
+     */
+    public function unassign(Order $order, User $by): Order
+    {
+        return DB::transaction(function () use ($order, $by) {
+            $locked = $this->lockOrder($order, OrderTransition::Unassign, $by);
+
+            if ($locked->captain_id !== null) {
+                Captain::query()->whereKey($locked->captain_id)->lockForUpdate()->first();
+            }
+
+            return $this->machine->apply($locked, OrderTransition::Unassign, $by);
+        }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
+     * Lock the order and refuse a transition its current status does not
+     * allow before any captain is checked.
+     */
+    private function lockOrder(Order $order, OrderTransition $transition, User $by): Order
+    {
+        if (! $by->hasPermission($transition->permission())) {
+            throw new ApiException(ErrorCode::Forbidden);
+        }
+
+        $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+        $this->machine->ensureAllowed($locked, $transition);
+
+        return $locked;
+    }
+
+    /**
+     * Printed for an available captain (they are at the office), WhatsApp for
+     * a busy one (they are out).
+     */
+    private function defaultDeliveryMethod(int $openOrdersBefore): DeliveryMethod
+    {
+        return $openOrdersBefore > 0 ? DeliveryMethod::Whatsapp : DeliveryMethod::Print;
     }
 }

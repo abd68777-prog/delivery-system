@@ -171,7 +171,11 @@ class OrderStateMachine
         }
     }
 
-    private function ensureAllowed(Order $order, OrderTransition $transition): void
+    /**
+     * Refuse a transition the current status does not allow (INVALID_TRANSITION),
+     * or a reopen of a payment-locked order (ORDER_LOCKED).
+     */
+    public function ensureAllowed(Order $order, OrderTransition $transition): void
     {
         if (! in_array($order->status, $transition->fromStatuses(), true)) {
             throw new ApiException(
