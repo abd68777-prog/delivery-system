@@ -75,8 +75,11 @@ COPY --chown=www-data:www-data --from=vendor /app/vendor ./vendor
 COPY --chown=www-data:www-data --from=assets /app/public/build ./public/build
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
+# (/bin/sh here has no brace expansion, so the directories are listed one by one.)
+# Composer ran with --no-scripts, so the package manifest is built here.
 RUN chmod +x /usr/local/bin/entrypoint \
-    && mkdir -p storage/framework/{cache,sessions,views} storage/logs bootstrap/cache \
+    && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+    && php artisan package:discover --ansi \
     && chown -R www-data:www-data storage bootstrap/cache
 
 EXPOSE 9000

@@ -30,6 +30,7 @@ services:
     environment:
       <<: *app-env
       RUN_MIGRATIONS: "true"
+      RUN_SEEDERS: "true"
     volumes:
       - ./:/var/www/html
     depends_on:
