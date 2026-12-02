@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\User;
 use Firebase\JWT\JWT;
@@ -38,6 +39,7 @@ class ClerkAuthenticationTest extends TestCase
                 'name' => 'سارة',
                 'email' => 'sara@example.com',
                 'role' => 'admin',
+                'permissions' => array_map(fn (Permission $p) => $p->value, Permission::cases()),
             ]);
     }
 

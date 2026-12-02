@@ -18,6 +18,9 @@ Laravel 13 REST API لنظام إدارة طلبات التوصيل (DeepCode، 
 5. **كل عملية تغيّر بيانات تُسجَّل** في سجل العمليات (إضافة فقط، لا تعديل ولا حذف منه، ولا للمدير).
    استخدم `App\Services\ActivityLogger` (`logCreated` / `logChanges` / `log` / `logFor`) **داخل نفس `DB::transaction`** التي تغيّر البيانات؛ يرفض الكتابة خارجها. كل موديل يُسجَّل يُضاف للـ morph map في `AppServiceProvider` باسم من `EntityType`.
 6. **الصلاحيات تُفحص على الخادم** (Policies / Form Requests). الدوران: `admin` (المدير) و `staff` (الموظف).
+   - المصفوفة §4.2 في مكان واحد: `UserRole::permissions()`، والصلاحيات في `App\Enums\Permission` (كل صلاحية Gate بنفس الاسم).
+   - افحص **الصلاحية لا الدور**: `->can(Permission::CaptainsManage->value)` أو `$user->hasPermission(...)`، لا `isAdmin()`.
+   - حقول المدير (رصيد الكابتن، الحصة عند الحاجة) تُضاف في الـ Resource بـ `$this->when($request->user()?->hasPermission(Permission::AccountingManage), ...)` فلا تُرسل للموظف أصلًا.
 7. **رسائل الرفض عربية** تقول السبب والمطلوب، لا «حدث خطأ». النصوص في `lang/ar` فقط، لا نصوص عربية داخل الكود:
    - أخطاء الـ API في [lang/ar/errors.php](lang/ar/errors.php) مفتاحها رمز الخطأ.
    - رسائل التحقق في [lang/ar/validation.php](lang/ar/validation.php).

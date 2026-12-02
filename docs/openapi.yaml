@@ -1804,13 +1804,41 @@ components:
         role: { $ref: '#/components/schemas/Role' }
     Me:
       type: object
-      description: يُرسل مباشرة دون `data`. الواجهة تشتق ما تعرضه من الدور حسب مصفوفة §4.2.
-      required: [id, name, email, role]
+      description: |
+        يُرسل مباشرة دون `data`. `permissions` تحددها مصفوفة §4.2 على الخادم، والواجهة تُخفي كليًا
+        (لا مقفلًا ولا باهتًا) أي شاشة أو زر لصلاحية غير موجودة في القائمة.
+      required: [id, name, email, role, permissions]
       properties:
         id: { type: integer }
         name: { type: [string, 'null'] }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
+        permissions:
+          type: array
+          items: { $ref: '#/components/schemas/Permission' }
+    Permission:
+      type: string
+      description: |
+        مصفوفة §4.2. للدورين: orders.manage (إنشاء الطلب وتعديله والإسناد والتبديل والسحب)، orders.deliver،
+        orders.edit_fee، invoices.print (الطباعة وPDF وواتساب الكابتن)، customers.manage (الزبائن وعناوينهم)،
+        absences.manage (الغياب والحضور). للمدير وحده: الباقي، ومنه accounting.manage الذي يحكم ظهور
+        حقول المدير مثل رصيد الكابتن.
+      enum:
+        - orders.manage
+        - orders.deliver
+        - orders.edit_fee
+        - orders.edit_share
+        - orders.cancel
+        - orders.reopen
+        - invoices.print
+        - customers.manage
+        - absences.manage
+        - captains.manage
+        - accounting.manage
+        - reports.view
+        - settings.manage
+        - users.manage
+        - activity_logs.view
 
     # ─── الزبائن ───
     Customer:

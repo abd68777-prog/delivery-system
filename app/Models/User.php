@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -65,5 +66,25 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->role === UserRole::Admin;
+    }
+
+    /**
+     * A deactivated user has no permission at all.
+     */
+    public function hasPermission(Permission $permission): bool
+    {
+        return $this->is_active && $this->role->can($permission);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function permissionNames(): array
+    {
+        if (! $this->is_active) {
+            return [];
+        }
+
+        return array_map(fn (Permission $p) => $p->value, $this->role->permissions());
     }
 }

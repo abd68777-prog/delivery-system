@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Auth\ClerkUserResolver;
 use App\Enums\EntityType;
+use App\Enums\Permission;
 use App\Models\CancelReason;
 use App\Models\Setting;
 use App\Models\User;
@@ -11,6 +12,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -37,6 +39,11 @@ class AppServiceProvider extends ServiceProvider
         // the limit is generous (several devices polling and working together).
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute((int) config('app.api_rate_limit'))
             ->by($request->ip()));
+
+        // One Gate per permission of the SRS §4.2 matrix (App\Enums\Permission).
+        foreach (Permission::cases() as $permission) {
+            Gate::define($permission->value, fn (User $user) => $user->hasPermission($permission));
+        }
 
         // Model aliases = activity log entity types (App\Enums\EntityType).
         // Add each new logged model here.

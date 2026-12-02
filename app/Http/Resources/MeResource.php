@@ -28,6 +28,8 @@ class MeResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'role' => $this->role,
+            // What the frontend may show: it hides anything not listed (SRS §4.2).
+            'permissions' => $this->permissionNames(),
         ];
     }
 }

@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Enums\ActivityEvent;
 use App\Enums\EntityType;
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use BackedEnum;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,6 +26,7 @@ class OpenApiEnumsTest extends TestCase
             'ActivityEvent' => ['ActivityEvent', ActivityEvent::class],
             'EntityType' => ['EntityType', EntityType::class],
             'Role' => ['Role', UserRole::class],
+            'Permission' => ['Permission', Permission::class],
         ];
     }
 
