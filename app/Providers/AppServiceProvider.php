@@ -53,6 +53,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute((int) config('app.api_rate_limit'))
             ->by($request->ip()));
 
+        RateLimiter::for('search', fn (Request $request) => Limit::perMinute((int) config('app.search_rate_limit'))
+            ->by('search:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         // One Gate per permission of the SRS §4.2 matrix (App\Enums\Permission).
         foreach (Permission::cases() as $permission) {
             Gate::define($permission->value, fn (User $user) => $user->hasPermission($permission));

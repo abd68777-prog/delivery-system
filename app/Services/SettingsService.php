@@ -18,7 +18,9 @@ use Throwable;
  * Typed access to the operational settings (SRS §4.7).
  *
  * All rows are read once and cached; the cache is cleared after a change is
- * committed. A key missing from the database falls back to
+ * committed. The cached value is also memoized for the current request (or
+ * queued job), so a list that reads settings for each row hits the cache
+ * store once, not once per row. A key missing from the database falls back to
  * config('settings.defaults'). Changes apply to new orders only, because each
  * order keeps its own fee and office share.
  */
@@ -38,7 +40,7 @@ class SettingsService
     public function all(): array
     {
         /** @var array<string, mixed> $stored */
-        $stored = Cache::rememberForever(
+        $stored = Cache::memo()->rememberForever(
             self::CACHE_KEY,
             fn () => Setting::query()->pluck('value', 'key')->all(),
         );
@@ -191,7 +193,7 @@ class SettingsService
 
     public function flush(): void
     {
-        Cache::forget(self::CACHE_KEY);
+        Cache::memo()->forget(self::CACHE_KEY);
     }
 
     private function nullableString(string $key): ?string

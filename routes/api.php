@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,9 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware('auth:clerk')->group(function () {
         Route::get('me', MeController::class)->name('me');
+
+        // Quick search bar (SRS §5.2), limited per user: it fires as the user types.
+        Route::get('search', SearchController::class)->middleware('throttle:search')->name('search');
 
         // Users (admin only, SRS §4.3)
         Route::get('users', [UserController::class, 'index'])->name('users.index');
@@ -59,7 +63,9 @@ Route::prefix('v1')->group(function () {
         Route::post('captains/{captain}/present', [AbsenceController::class, 'present'])->name('captains.present');
 
         // Orders: status changes only through OrderStateMachine.
+        Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
         Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
+        Route::get('orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->name('orders.show');
         Route::patch('orders/{order}', [OrderController::class, 'update'])->name('orders.update');
         Route::patch('orders/{order}/office-share', [OrderController::class, 'updateOfficeShare'])->name('orders.office-share');
         Route::post('orders/{order}/assign', [OrderController::class, 'assign'])->name('orders.assign');

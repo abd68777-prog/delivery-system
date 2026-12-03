@@ -1900,6 +1900,7 @@
                   "pm.test('waiting', () => pm.expect(order.status).to.equal('NEW'));",
                   "pm.test('server number', () => pm.expect(order.number).to.be.a('number'));",
                   "pm.environment.set('order_id', order.id);",
+                  "pm.environment.set('order_number', order.number);",
                   "pm.environment.set('order_updated_at', order.updated_at);"
                 ]
               }
@@ -1938,6 +1939,192 @@
                 }
               }
             }
+          }
+        },
+        {
+          "name": "جدول الطلبات مع الفلاتر",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('paginated', () => pm.expect(list.meta).to.have.property('total'));",
+                  "pm.test('only the filtered statuses', () => list.data.forEach((o) => pm.expect(['NEW', 'CAPTAIN_WITH']).to.include(o.status)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders?status[]=NEW&status[]=CAPTAIN_WITH&per_page=25",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "status[]",
+                  "value": "NEW"
+                },
+                {
+                  "key": "status[]",
+                  "value": "CAPTAIN_WITH"
+                },
+                {
+                  "key": "per_page",
+                  "value": "25"
+                }
+              ]
+            },
+            "description": "الأحدث أولًا. status يتكرر لأكثر من حالة، وfrom/to أيام عمل (06:00)."
+          }
+        },
+        {
+          "name": "تفاصيل الطلب",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const detail = pm.response.json().data;",
+                  "pm.test('has actions', () => pm.expect(detail.actions).to.have.property('assign'));",
+                  "pm.test('no office share for staff', () => pm.expect(detail).to.not.have.property('office_share'));",
+                  "pm.environment.set('order_updated_at', detail.updated_at);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}"
+              ]
+            },
+            "description": "كل البيانات وسجل الحالات وactions. office_share للمدير وحده.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "البحث السريع برقم الطلب أو رقم الموبايل",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('finds the order', () => pm.expect(pm.response.json().data.orders.map((o) => o.number)).to.include(pm.environment.get('order_number')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/search?q={{order_number}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{order_number}}"
+                }
+              ]
+            },
+            "description": "برقم الطلب."
+          }
+        },
+        {
+          "name": "البحث السريع برقم الطلب أو رقم الموبايل",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('finds the customer', () => pm.expect(pm.response.json().data.customers.length).to.equal(1));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/search?q={{customer_mobile}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{customer_mobile}}"
+                }
+              ]
+            },
+            "description": "برقم موبايل الزبون: الزبون وآخر طلباته."
           }
         },
         {

@@ -95,7 +95,13 @@ paths:
     get:
       tags: [النظام]
       summary: البحث السريع برقم الطلب أو رقم الموبايل
-      description: شريط البحث أعلى كل الشاشات (§5.2). رقم قصير يُعامل رقم طلب، ورقم موبايل يُوحَّد ثم يُبحث به.
+      description: |
+        شريط البحث أعلى كل الشاشات (§5.2)، للدورين. تُقبل الأرقام العربية.
+        - رقم حتى 7 خانات = رقم طلب (مطابقة تامة).
+        - رقم موبايل بأي صيغة (`+963` / `00963` / `09…`) يُوحَّد، فيعود الزبون (`customers`) وآخر 10 من طلباته (`orders`).
+        - لا تطابق = قائمتان فارغتان. الحد 10 لكل قائمة.
+        مطابقات تامة على فهارس فريدة فقط (أقل من ثانية، §7). محدود لكل مستخدم (`SEARCH_RATE_LIMIT`، افتراضيًا 120 بالدقيقة):
+        استخدم debounce نحو 300ms في الواجهة؛ التجاوز = 429 `TOO_MANY_REQUESTS` مع `Retry-After`.
       operationId: quickSearch
       parameters:
         - name: q
@@ -120,6 +126,15 @@ paths:
                         type: array
                         items: { $ref: '#/components/schemas/Customer' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429':
+          description: بحث كثير خلال وقت قصير (لكل مستخدم)
+          headers:
+            Retry-After: { schema: { type: integer }, description: ثوانٍ قبل إعادة المحاولة }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { message: طلبات كثيرة خلال وقت قصير، انتظر قليلًا ثم حاول مجددًا., code: TOO_MANY_REQUESTS }
 
   # ───────────────────────────── المصادقة ─────────────────────────────
   # الدخول والخروج وقفل المحاولات تتم في الواجهة عبر Clerk (إيميل + كلمة مرور، وOTP عند التسجيل)،
@@ -660,6 +675,11 @@ paths:
     get:
       tags: [الطلبات]
       summary: جدول الطلبات مع الفلاتر
+      description: |
+        شاشة 04، للدورين. الأحدث أولًا (`id` تنازليًا)، و`per_page` افتراضيًا 25 وحده الأقصى 100.
+        `status` يقبل أكثر من حالة (`status[]=NEW&status[]=CAPTAIN_WITH`) أو حالة واحدة (`status=NEW`).
+        `from`/`to` أيام عمل (تبدأ 06:00) على وقت إنشاء الطلب.
+        كل فلتر على فهرس، وعدد الاستعلامات ثابت مهما كبرت الصفحة. لا كاش: الطلبات تتغيّر من أجهزة أخرى لحظيًا.
       operationId: listOrders
       parameters:
         - name: status
@@ -699,6 +719,7 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/OrderListItem' }
                   meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '422': { $ref: '#/components/responses/ValidationError' }
     post:
       tags: [الطلبات]
       summary: إنشاء طلب
@@ -750,7 +771,10 @@ paths:
     get:
       tags: [الطلبات]
       summary: تفاصيل الطلب
-      description: كل البيانات، وسجل الحالات، وسجل الطباعة، و`actions` للأزرار المسموحة حسب الحالة والدور.
+      description: |
+        شاشة 05، للدورين. كل البيانات، وسجل الحالات، وسجل الطباعة (`prints`، يمتلئ مع مهمة الفاتورة)،
+        و`actions` للأزرار المسموحة الآن حسب الحالة والدور، و`updated_at` لإرساله مع التعديل.
+        `office_share` للمدير وحده ولا يُرسل للموظف (قرار: §4.2 تحجب المحاسبة عن الموظف).
       operationId: getOrder
       responses:
         '200':
@@ -2172,7 +2196,7 @@ components:
             address_id: { type: integer }
             office_share:
               $ref: '#/components/schemas/Money'
-              description: يُرسل لمن يملك `accounting.manage` (المدير) فقط ويُحذف للموظف؛ عرضه للموظف قرار مفتوح (مهمة Notion رقم 25)
+              description: يُرسل لمن يملك `accounting.manage` (المدير) فقط ويُحذف للموظف (قرار، §4.2)
             is_locked: { type: boolean, description: محسوب في دفعة مقبوضة }
             locked_by_payment_id: { type: [integer, 'null'] }
             cancel_reason: { oneOf: [{ $ref: '#/components/schemas/CancelReason' }, { type: 'null' }] }

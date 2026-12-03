@@ -242,6 +242,10 @@ return [
         'cancel_reason_id' => 'سبب الإلغاء',
         'cancel_note' => 'ملاحظة الإلغاء',
         'updated_at' => 'وقت آخر تحديث للطلب',
+        'status' => 'الحالة',
+        'status.*' => 'الحالة',
+        'number' => 'رقم الطلب',
+        'modified' => 'المعدّلة',
 
         // Filters
         'q' => 'البحث',

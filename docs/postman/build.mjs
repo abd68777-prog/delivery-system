@@ -509,7 +509,49 @@ const orders = folder('الطلبات', [
             pm.test('waiting', () => pm.expect(order.status).to.equal('NEW'));
             pm.test('server number', () => pm.expect(order.number).to.be.a('number'));
             pm.environment.set('order_id', order.id);
+            pm.environment.set('order_number', order.number);
             pm.environment.set('order_updated_at', order.updated_at);
+        },
+    }),
+
+    api('جدول الطلبات مع الفلاتر', 'GET', '/api/v1/orders', {
+        description: 'الأحدث أولًا. status يتكرر لأكثر من حالة، وfrom/to أيام عمل (06:00).',
+        query: [{ key: 'status[]', value: 'NEW' }, { key: 'status[]', value: 'CAPTAIN_WITH' }, { key: 'per_page', value: '25' }],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const list = pm.response.json();
+            pm.test('paginated', () => pm.expect(list.meta).to.have.property('total'));
+            pm.test('only the filtered statuses', () => list.data.forEach((o) => pm.expect(['NEW', 'CAPTAIN_WITH']).to.include(o.status)));
+        },
+    }),
+
+    api('تفاصيل الطلب', 'GET', '/api/v1/orders/{{order_id}}', {
+        auth: bearer('staff_token'),
+        description: 'كل البيانات وسجل الحالات وactions. office_share للمدير وحده.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const detail = pm.response.json().data;
+            pm.test('has actions', () => pm.expect(detail.actions).to.have.property('assign'));
+            pm.test('no office share for staff', () => pm.expect(detail).to.not.have.property('office_share'));
+            pm.environment.set('order_updated_at', detail.updated_at);
+        },
+    }),
+
+    api('البحث السريع برقم الطلب أو رقم الموبايل', 'GET', '/api/v1/search', {
+        description: 'برقم الطلب.',
+        query: [{ key: 'q', value: '{{order_number}}' }],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('finds the order', () => pm.expect(pm.response.json().data.orders.map((o) => o.number)).to.include(pm.environment.get('order_number')));
+        },
+    }),
+
+    api('البحث السريع برقم الطلب أو رقم الموبايل', 'GET', '/api/v1/search', {
+        description: 'برقم موبايل الزبون: الزبون وآخر طلباته.',
+        query: [{ key: 'q', value: '{{customer_mobile}}' }],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('finds the customer', () => pm.expect(pm.response.json().data.customers.length).to.equal(1));
         },
     }),
 
@@ -773,7 +815,7 @@ const collection = {
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
-const saved = ['me_id', 'user_id', 'cancel_reason_id', 'active_cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_updated_at', 'order_customer_id', 'order_address_id', 'captain2_id', 'captain2_mobile'];
+const saved = ['me_id', 'user_id', 'cancel_reason_id', 'active_cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_number', 'order_updated_at', 'order_customer_id', 'order_address_id', 'captain2_id', 'captain2_mobile'];
 
 function environment(id, name, baseUrl) {
     return {

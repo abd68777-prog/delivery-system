@@ -73,6 +73,10 @@ return [
 
     'api_rate_limit' => (int) env('API_RATE_LIMIT', 300),
 
+    // Quick search (GET /search) per user: the search bar fires as the user
+    // types, so one device must not use up the office's shared per-IP limit.
+    'search_rate_limit' => (int) env('SEARCH_RATE_LIMIT', 120),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
