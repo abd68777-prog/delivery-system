@@ -8,6 +8,7 @@ use App\Enums\Permission;
 use App\Models\CancelReason;
 use App\Models\Captain;
 use App\Models\CaptainAbsence;
+use App\Models\CaptainPayment;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\Order;
@@ -72,6 +73,7 @@ class AppServiceProvider extends ServiceProvider
             EntityType::Captain->value => Captain::class,
             EntityType::Absence->value => CaptainAbsence::class,
             EntityType::Order->value => Order::class,
+            EntityType::Payment->value => CaptainPayment::class,
         ]);
     }
 }

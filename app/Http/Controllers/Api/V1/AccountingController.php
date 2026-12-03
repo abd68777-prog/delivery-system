@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\Permission;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\CaptainAccountDetailResource;
+use App\Http\Resources\CaptainAccountResource;
+use App\Models\Captain;
+use App\Models\CaptainPayment;
+use App\Services\BalanceService;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * The accounting screens (SRS §4.5, screens 10): admin only. Balances are
+ * computed on every read and never cached, so a payment shows at once.
+ */
+class AccountingController extends Controller
+{
+    public function __construct(private readonly BalanceService $balances) {}
+
+    /**
+     * Every active captain, and a deactivated one while they still owe (or
+     * are owed) money. Active first, then by name. Three queries in all.
+     */
+    public function index(): AnonymousResourceCollection
+    {
+        Gate::authorize(Permission::AccountingManage->value);
+
+        $captains = $this->balances->withAccount(Captain::query())
+            ->orderByDesc('is_active')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (Captain $captain) => $captain->is_active || $this->balances->balance($captain) !== 0)
+            ->values();
+
+        return CaptainAccountResource::collection($captains);
+    }
+
+    /**
+     * The same numbers and every payment, newest first (cancelled ones too).
+     */
+    public function show(Captain $captain): CaptainAccountDetailResource
+    {
+        Gate::authorize(Permission::AccountingManage->value);
+
+        return new CaptainAccountDetailResource($this->forAccount($captain));
+    }
+
+    private function forAccount(Captain $captain): Captain
+    {
+        $this->balances->load($captain)->load(['payments' => fn ($query) => $query
+            ->with(['receivedBy', 'cancelledBy'])
+            ->withCount('lockedOrders')
+            ->latest('id')]);
+
+        $captain->payments->each(fn (CaptainPayment $payment) => $payment->setRelation('captain', $captain));
+
+        return $captain;
+    }
+}

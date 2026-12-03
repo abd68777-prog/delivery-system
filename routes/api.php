@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AbsenceController;
+use App\Http\Controllers\Api\V1\AccountingController;
 use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\CancelReasonController;
@@ -79,6 +80,10 @@ Route::prefix('v1')->group(function () {
         // The invoice: the PDF is made in the browser, only prints are kept.
         Route::get('orders/{order}/invoice', [InvoiceController::class, 'show'])->whereNumber('order')->name('orders.invoice');
         Route::post('orders/{order}/prints', [InvoiceController::class, 'store'])->whereNumber('order')->name('orders.prints.store');
+
+        // Accounting (admin): balances are computed, never stored.
+        Route::get('accounting/captains', [AccountingController::class, 'index'])->name('accounting.captains.index');
+        Route::get('accounting/captains/{captain}', [AccountingController::class, 'show'])->whereNumber('captain')->name('accounting.captains.show');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

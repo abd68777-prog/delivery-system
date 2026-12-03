@@ -91,7 +91,7 @@ class SchemaTest extends TestCase
         $this->assertTrue($this->hasUniqueIndex('orders', ['number']));
         $this->assertTrue($this->hasUniqueIndex('orders', ['client_uuid']));
         $this->assertTrue($this->hasUniqueIndex('captain_payments', ['client_uuid']));
-        $this->assertTrue($this->hasIndex('orders', ['status', 'captain_id']));
+        $this->assertTrue($this->hasIndex('orders', ['status', 'captain_id', 'office_share']));
         $this->assertTrue($this->hasIndex('orders', ['created_at']));
         $this->assertTrue($this->hasIndex('orders', ['customer_id']));
     }

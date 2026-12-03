@@ -2963,6 +2963,110 @@
       ]
     },
     {
+      "name": "المحاسبة",
+      "description": "للمدير فقط. الموظف 403 (سيناريو 3).",
+      "item": [
+        {
+          "name": "ملخص حساب كل الكباتن",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const accounts = pm.response.json().data;",
+                  "pm.test('balance = due - paid', () => accounts.forEach((a) => pm.expect(a.balance).to.equal(a.total_due - a.total_paid)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/accounting/captains",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounting",
+                "captains"
+              ]
+            },
+            "description": "للمدير. الرصيد = حصص المكتب من «تم التوصيل» − الدفعات غير الملغاة، يُحسب ولا يُخزَّن. الموقوف يظهر ما دام عليه رصيد.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "حساب كابتن مع سجل الدفعات",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const account = pm.response.json().data;",
+                  "pm.test('suggested = balance', () => pm.expect(account.suggested_payment).to.equal(Math.max(account.balance, 0)));",
+                  "pm.test('has payments', () => pm.expect(account.payments).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/accounting/captains/{{captain_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounting",
+                "captains",
+                "{{captain_id}}"
+              ]
+            },
+            "description": "الأرقام نفسها، والدفعة المقترحة (الرصيد كاملًا)، وسجل الدفعات الأحدث أولًا والملغاة مشطوبة.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "سجل العمليات",
       "item": [
         {
@@ -3628,6 +3732,52 @@
                       "language": "json"
                     }
                   }
+                }
+              }
+            },
+            {
+              "name": "الموظف: حسابات الكباتن مرفوضة",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 403', () => pm.response.to.have.status(403));",
+                      "pm.test('code FORBIDDEN', () => pm.expect(pm.response.json().code).to.equal('FORBIDDEN'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/accounting/captains",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "accounting",
+                    "captains"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               }
             },

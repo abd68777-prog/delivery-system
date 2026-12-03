@@ -515,7 +515,7 @@ paths:
     get:
       tags: [الكباتن]
       summary: ملف الكابتن
-      description: "للدورين: البيانات، والطلبات المفتوحة، وسجل الغياب (الأحدث أولًا). وللمدير: الرصيد (يُربط مع مهمة المحاسبة)."
+      description: "للدورين: البيانات، والطلبات المفتوحة، وسجل الغياب (الأحدث أولًا). وللمدير: الرصيد."
       operationId: getCaptain
       responses:
         '200':
@@ -1127,7 +1127,9 @@ paths:
       summary: ملخص حساب كل الكباتن
       description: |
         الرصيد = مجموع حصص المكتب من طلباته «تم التوصيل» − مجموع دفعاته غير الملغاة.
-        يُحسب ولا يُخزَّن. يشمل الموقوفين ما دام عليهم رصيد.
+        الملغى لا يدخل، والطلب «مع الكابتن» لا يدخل حتى يُوصَل. يُحسب مع كل قراءة ولا يُخزَّن ولا يُخزَّن مؤقتًا (كاش).
+        يشمل كل الكباتن الفعّالين، والموقوفين ما دام رصيدهم غير صفر. الفعّالون أولًا ثم بالاسم.
+        للمدير فقط (`accounting.manage`). عدد الاستعلامات ثابت مهما كثر الكباتن، والمجموع يُقرأ من فهرس (status, captain_id, office_share).
       operationId: listCaptainAccounts
       x-roles: [admin]
       responses:
@@ -1149,6 +1151,9 @@ paths:
     get:
       tags: [المحاسبة]
       summary: حساب كابتن مع سجل الدفعات
+      description: |
+        الأرقام نفسها، و`suggested_payment` (الرصيد كاملًا، أو صفر إن لم يكن عليه شيء)،
+        وكل الدفعات الأحدث أولًا، والملغاة معها `is_cancelled = true` لتُعرض مشطوبة. الحصة صفر = مستحق صفر.
       operationId: getCaptainAccount
       x-roles: [admin]
       responses:
@@ -2124,7 +2129,7 @@ components:
               description: غياب يوم العمل الحالي إن وُجد
             balance:
               $ref: '#/components/schemas/Money'
-              description: للمدير فقط؛ لا يُرسل للموظف
+              description: للمدير فقط في قائمة الكباتن وملف الكابتن؛ لا يُرسل للموظف
     CaptainDetail:
       allOf:
         - $ref: '#/components/schemas/CaptainWithStatus'

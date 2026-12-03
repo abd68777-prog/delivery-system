@@ -8,6 +8,7 @@ use App\Http\Requests\CaptainRequest;
 use App\Http\Resources\CaptainDetailResource;
 use App\Http\Resources\CaptainResource;
 use App\Models\Captain;
+use App\Services\BalanceService;
 use App\Services\CaptainService;
 use App\Services\CaptainStatusService;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,6 +26,7 @@ class CaptainController extends Controller
     public function __construct(
         private readonly CaptainService $captains,
         private readonly CaptainStatusService $statuses,
+        private readonly BalanceService $balances,
     ) {}
 
     /**
@@ -41,8 +43,10 @@ class CaptainController extends Controller
         $withInactive = $request->boolean('include_inactive')
             && $request->user()?->hasPermission(Permission::CaptainsManage);
         $search = trim((string) $request->input('q', ''));
+        $withBalance = $request->user()?->hasPermission(Permission::AccountingManage) === true;
 
         $captains = $this->statuses->withStatusData(Captain::query())
+            ->when($withBalance, fn (Builder $query) => $this->balances->withAccount($query))
             ->when(! $withInactive, fn (Builder $query) => $query->where('is_active', true))
             ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $query) use ($search) {
                 $escaped = addcslashes($search, '%_\\');
@@ -77,11 +81,16 @@ class CaptainController extends Controller
     }
 
     /**
-     * Data, open orders and absence history (the balance comes with accounting).
+     * Data, open orders and absence history; the balance for the admin.
      */
-    public function show(Captain $captain): CaptainDetailResource
+    public function show(Request $request, Captain $captain): CaptainDetailResource
     {
         $captain = $this->statuses->load($captain)->load(['absences' => fn ($query) => $query->with('recordedBy')->latest('work_day')]);
+
+        if ($request->user()?->hasPermission(Permission::AccountingManage) === true) {
+            $this->balances->load($captain);
+        }
+
         $captain->openOrders->each->setRelation('captain', $captain);
 
         return new CaptainDetailResource($captain);

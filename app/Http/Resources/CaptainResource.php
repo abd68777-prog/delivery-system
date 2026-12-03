@@ -3,8 +3,10 @@
 namespace App\Http\Resources;
 
 use App\Enums\CaptainStatus;
+use App\Enums\Permission;
 use App\Models\Captain;
 use App\Models\Order;
+use App\Services\BalanceService;
 use App\Services\CaptainStatusService;
 use App\Support\PhoneNormalizer;
 use Illuminate\Http\Request;
@@ -14,7 +16,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * A captain with the computed status (openapi: CaptainWithStatus). Load it
  * with CaptainStatusService::withStatusData() / load().
  *
- * The balance (admin only) is added with the accounting task. queue_position
+ * The balance is sent to the admin only (accounting.manage), and only when
+ * the query added it (BalanceService::withAccount() / load()). queue_position
  * is set when the list went through CaptainStatusService::inQueueOrder().
  *
  * @mixin Captain
@@ -51,6 +54,10 @@ class CaptainResource extends JsonResource
                 'is_late' => $statuses->isLate($order),
             ])->values(),
             'absence' => $this->currentAbsence === null ? null : new AbsenceResource($this->currentAbsence),
+            'balance' => $this->when(
+                $request->user()?->hasPermission(Permission::AccountingManage) === true && array_key_exists('total_due', $this->resource->getAttributes()),
+                fn () => app(BalanceService::class)->balance($this->resource),
+            ),
         ];
     }
 }

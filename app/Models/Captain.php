@@ -26,6 +26,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_freed_at
  * @property int|null $open_orders_count Only with withOpenOrdersCount().
  * @property int|null $queue_position Not stored: set by CaptainStatusService::inQueueOrder().
+ * @property int|string|null $total_due Only with BalanceService::withAccount() / load().
+ * @property int|string|null $total_paid Only with BalanceService::withAccount() / load().
+ * @property int|null $delivered_orders_count Only with BalanceService::withAccount() / load().
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
@@ -58,6 +61,16 @@ class Captain extends Model
     public function openOrders(): HasMany
     {
         return $this->orders()->where('status', OrderStatus::CaptainWith)->oldest('assigned_at')->oldest('id');
+    }
+
+    /**
+     * Payments handed to the office, cancelled ones included.
+     *
+     * @return HasMany<CaptainPayment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(CaptainPayment::class);
     }
 
     /**

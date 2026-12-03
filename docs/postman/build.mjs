@@ -718,6 +718,29 @@ const orders = folder('الطلبات', [
     }),
 ], 'إنشاء الطلب وتعديله والإسناد والتبديل والسحب والفاتورة والطباعة وتم التوصيل، ثم إعادة الفتح والإلغاء للمدير. العنوان من عناوين الزبون الظاهرة.');
 
+const accounting = folder('المحاسبة', [
+    api('ملخص حساب كل الكباتن', 'GET', '/api/v1/accounting/captains', {
+        auth: bearer('admin_token'),
+        description: 'للمدير. الرصيد = حصص المكتب من «تم التوصيل» − الدفعات غير الملغاة، يُحسب ولا يُخزَّن. الموقوف يظهر ما دام عليه رصيد.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const accounts = pm.response.json().data;
+            pm.test('balance = due - paid', () => accounts.forEach((a) => pm.expect(a.balance).to.equal(a.total_due - a.total_paid)));
+        },
+    }),
+
+    api('حساب كابتن مع سجل الدفعات', 'GET', '/api/v1/accounting/captains/{{captain_id}}', {
+        auth: bearer('admin_token'),
+        description: 'الأرقام نفسها، والدفعة المقترحة (الرصيد كاملًا)، وسجل الدفعات الأحدث أولًا والملغاة مشطوبة.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const account = pm.response.json().data;
+            pm.test('suggested = balance', () => pm.expect(account.suggested_payment).to.equal(Math.max(account.balance, 0)));
+            pm.test('has payments', () => pm.expect(account.payments).to.be.an('array'));
+        },
+    }),
+], 'للمدير فقط. الموظف 403 (سيناريو 3).');
+
 const activityLogs = folder('سجل العمليات', [
     api('سجل العمليات (قراءة فقط)', 'GET', '/api/v1/activity-logs', {
         auth: bearer('admin_token'),
@@ -785,6 +808,10 @@ const scenarios = folder('سيناريوهات القبول', [
             body: { name: 'كابتن', mobile: '0933000000' },
             test: expectError(403, 'FORBIDDEN'),
         }),
+        api('الموظف: حسابات الكباتن مرفوضة', 'GET', '/api/v1/accounting/captains', {
+            auth: bearer('staff_token'),
+            test: expectError(403, 'FORBIDDEN'),
+        }),
         api('الموظف: سجل العمليات مرفوض', 'GET', '/api/v1/activity-logs', {
             auth: bearer('staff_token'),
             test: expectError(403, 'FORBIDDEN'),
@@ -843,7 +870,7 @@ const collection = {
     },
     auth: bearer('token'),
     event: events({ test: collectionTest }),
-    item: [system, auth, users, settings, customers, captains, orders, activityLogs, scenarios],
+    item: [system, auth, users, settings, customers, captains, orders, accounting, activityLogs, scenarios],
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
