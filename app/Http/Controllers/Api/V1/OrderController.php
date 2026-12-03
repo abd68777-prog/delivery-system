@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AssignOrderRequest;
+use App\Http\Requests\CancelOrderRequest;
 use App\Http\Requests\StoreOrderRequest;
 use App\Http\Requests\UpdateOfficeShareRequest;
 use App\Http\Requests\UpdateOrderRequest;
@@ -94,6 +95,26 @@ class OrderController extends Controller
         Gate::authorize(Permission::OrdersDeliver->value);
 
         return new OrderDetailResource($this->forDetail($this->orders->deliver($order, $request->user())));
+    }
+
+    /**
+     * Transition 07 (admin).
+     */
+    public function cancel(CancelOrderRequest $request, Order $order): OrderDetailResource
+    {
+        $order = $this->orders->cancel($order, $request->reasonId(), $request->note(), $request->user());
+
+        return new OrderDetailResource($this->forDetail($order));
+    }
+
+    /**
+     * Transition 08 (admin).
+     */
+    public function reopen(Request $request, Order $order): OrderDetailResource
+    {
+        Gate::authorize(Permission::OrdersReopen->value);
+
+        return new OrderDetailResource($this->forDetail($this->orders->reopen($order, $request->user())));
     }
 
     private function forDetail(Order $order): Order

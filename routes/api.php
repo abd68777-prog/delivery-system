@@ -66,6 +66,8 @@ Route::prefix('v1')->group(function () {
         Route::post('orders/{order}/reassign', [OrderController::class, 'reassign'])->name('orders.reassign');
         Route::post('orders/{order}/unassign', [OrderController::class, 'unassign'])->name('orders.unassign');
         Route::post('orders/{order}/deliver', [OrderController::class, 'deliver'])->name('orders.deliver');
+        Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
+        Route::post('orders/{order}/reopen', [OrderController::class, 'reopen'])->name('orders.reopen');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

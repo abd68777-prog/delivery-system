@@ -978,7 +978,10 @@ paths:
     post:
       tags: [الطلبات]
       summary: إلغاء طلب (NEW / CAPTAIN_WITH → CANCELLED)
-      description: الانتقال 07. للمدير وحده. السبب إجباري من الأسباب الفعّالة، ويتحرر الكابتن. حصة المكتب من الملغى صفر.
+      description: |
+        الانتقال 07. للمدير وحده. السبب إجباري من الأسباب الفعّالة (422 على `cancel_reason_id` إن لم يكن فعّالًا)،
+        مع ملاحظة اختيارية. يتحرر الكابتن (آخر الدور) إن لم يبقَ معه طلب مفتوح. `closed_at` من ساعة الخادم.
+        الملغى لا يدخل رصيد الكابتن (حصته منه صفر؛ الرصيد يُحسب من «تم التوصيل» وحده). يُسجَّل (cancelled).
       operationId: cancelOrder
       x-roles: [admin]
       requestBody:
@@ -1001,6 +1004,7 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OrderStateConflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -1012,8 +1016,9 @@ paths:
       summary: إعادة فتح طلب مُوصل (DELIVERED → CAPTAIN_WITH)
       description: |
         الانتقال 08. للمدير وحده، ويعود مع الكابتن نفسه.
-        يُرفض إن كان الطلب مقفلًا بدفعة (`ORDER_LOCKED`).
-        حالة الكابتن الغائب أو الموقوف أو الممتلئ غير محسومة في الوثيقة (مفتوحة في مهمة Notion رقم 24).
+        يُرفض إن كان الطلب مقفلًا بدفعة (`ORDER_LOCKED`). `closed_at` يُفرَّغ و`assigned_at` الآن. يُسجَّل (reopened).
+        إعادة الفتح تصحيح لخطأ، فلا يُفحص حد الكابتن ولا غيابه (الطلب كان معه فعلًا)؛ أما الكابتن الموقوف
+        فيُرفض بـ `CAPTAIN_INACTIVE` لأن الموقوف لا تكون معه طلبات مفتوحة. (قرار 2026-12-03)
       operationId: reopenOrder
       x-roles: [admin]
       responses:
@@ -1026,6 +1031,7 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/OrderStateConflict' }
 
   # ───────────────────────────── الفاتورة ─────────────────────────────

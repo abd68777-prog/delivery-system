@@ -191,6 +191,10 @@ return [
         'captain_id' => [
             'different' => 'الطلب مع هذا الكابتن أصلًا، اختر كابتنًا آخر.',
         ],
+        'cancel_reason_id' => [
+            'required' => 'اختر سبب الإلغاء.',
+            'exists' => 'اختر سببًا من أسباب الإلغاء الفعّالة.',
+        ],
     ],
 
     'attributes' => [
@@ -235,8 +239,8 @@ return [
         'confirm_busy' => 'تأكيد الكابتن المشغول',
         'delivery_method' => 'طريقة تسليم الفاتورة',
         'office_share' => 'حصة المكتب',
-        'updated_at' => 'وقت آخر تحديث للطلب',
-        'office_share' => 'حصة المكتب',
+        'cancel_reason_id' => 'سبب الإلغاء',
+        'cancel_note' => 'ملاحظة الإلغاء',
         'updated_at' => 'وقت آخر تحديث للطلب',
 
         // Filters

@@ -160,9 +160,7 @@ class OrderService
         return DB::transaction(function () use ($order, $by) {
             $locked = $this->lockOrder($order, OrderTransition::Unassign, $by);
 
-            if ($locked->captain_id !== null) {
-                Captain::query()->whereKey($locked->captain_id)->lockForUpdate()->first();
-            }
+            $this->lockCaptainOf($locked);
 
             return $this->machine->apply($locked, OrderTransition::Unassign, $by);
         }, self::DEADLOCK_ATTEMPTS);
@@ -178,11 +176,48 @@ class OrderService
         return DB::transaction(function () use ($order, $by) {
             $locked = $this->lockOrder($order, OrderTransition::Deliver, $by);
 
-            if ($locked->captain_id !== null) {
-                Captain::query()->whereKey($locked->captain_id)->lockForUpdate()->first();
-            }
+            $this->lockCaptainOf($locked);
 
             return $this->machine->apply($locked, OrderTransition::Deliver, $by);
+        }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
+     * Transition 07 (admin): cancelled with a reason from the active list.
+     * The captain is freed when this was their last open order. A cancelled
+     * order never counts in the captain's balance (only delivered ones do).
+     */
+    public function cancel(Order $order, int $reasonId, ?string $note, User $by): Order
+    {
+        return DB::transaction(function () use ($order, $reasonId, $note, $by) {
+            $locked = $this->lockOrder($order, OrderTransition::Cancel, $by);
+            $this->lockCaptainOf($locked);
+
+            return $this->machine->apply($locked, OrderTransition::Cancel, $by, changes: [
+                'cancel_reason_id' => $reasonId,
+                'cancel_note' => $note,
+            ]);
+        }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
+     * Transition 08 (admin): a delivered order back with the same captain,
+     * unless a payment counted it (ORDER_LOCKED). Reopening corrects a
+     * mistake, so the captain's limit and absence are not checked (the order
+     * really was with them); a deactivated captain is refused, because a
+     * deactivated captain has no open orders.
+     */
+    public function reopen(Order $order, User $by): Order
+    {
+        return DB::transaction(function () use ($order, $by) {
+            $locked = $this->lockOrder($order, OrderTransition::Reopen, $by);
+            $captain = $this->lockCaptainOf($locked);
+
+            if ($captain !== null && ! $captain->is_active) {
+                throw new ApiException(ErrorCode::CaptainInactive, context: ['captain_id' => $captain->id]);
+            }
+
+            return $this->machine->apply($locked, OrderTransition::Reopen, $by);
         }, self::DEADLOCK_ATTEMPTS);
     }
 
@@ -293,6 +328,17 @@ class OrderService
         $this->machine->ensureAllowed($locked, $transition);
 
         return $locked;
+    }
+
+    /**
+     * Lock the order's captain row (after the order), so the captain's open
+     * orders are counted once this transition is saved.
+     */
+    private function lockCaptainOf(Order $locked): ?Captain
+    {
+        return $locked->captain_id === null
+            ? null
+            : Captain::query()->whereKey($locked->captain_id)->lockForUpdate()->first();
     }
 
     /**

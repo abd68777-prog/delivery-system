@@ -837,7 +837,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('active only', () => pm.response.json().data.forEach((reason) => pm.expect(reason.is_active).to.equal(true)));"
+                  "pm.test('active only', () => pm.response.json().data.forEach((reason) => pm.expect(reason.is_active).to.equal(true)));",
+                  "const first = pm.response.json().data[0];",
+                  "if (first) pm.environment.set('active_cancel_reason_id', first.id);"
                 ]
               }
             }
@@ -1823,7 +1825,7 @@
     },
     {
       "name": "الطلبات",
-      "description": "إنشاء الطلب والإسناد والتبديل والسحب وتم التوصيل للدورين. العنوان من عناوين الزبون الظاهرة.",
+      "description": "إنشاء الطلب وتعديله والإسناد والتبديل والسحب وتم التوصيل، ثم إعادة الفتح والإلغاء للمدير. العنوان من عناوين الزبون الظاهرة.",
       "item": [
         {
           "name": "إضافة عنوان للزبون",
@@ -2421,6 +2423,180 @@
                   "type": "string"
                 }
               ]
+            }
+          }
+        },
+        {
+          "name": "إعادة فتح طلب مُوصل (DELIVERED → CAPTAIN_WITH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const reopened = pm.response.json().data;",
+                  "pm.test('with the captain again', () => pm.expect(reopened.status).to.equal('CAPTAIN_WITH'));",
+                  "pm.test('not closed', () => pm.expect(reopened.closed_at).to.equal(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/reopen",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "reopen"
+              ]
+            },
+            "description": "للمدير. يعود مع الكابتن نفسه. المقفل بدفعة = 409 ORDER_LOCKED، والكابتن الموقوف = 409 CAPTAIN_INACTIVE.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "إلغاء طلب (NEW / CAPTAIN_WITH → CANCELLED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('reason error', () => pm.expect(pm.response.json().errors).to.have.property('cancel_reason_id'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/cancel",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "cancel"
+              ]
+            },
+            "description": "سيناريو: سبب معطّل (عُطّل في فولدر الإعدادات) = 422 على cancel_reason_id.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cancel_reason_id\": \"{{cancel_reason_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "إلغاء طلب (NEW / CAPTAIN_WITH → CANCELLED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const cancelled = pm.response.json().data;",
+                  "pm.test('cancelled', () => pm.expect(cancelled.status).to.equal('CANCELLED'));",
+                  "pm.test('with its reason', () => pm.expect(cancelled.cancel_reason.id).to.equal(pm.environment.get('active_cancel_reason_id')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/cancel",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "cancel"
+              ]
+            },
+            "description": "للمدير. السبب من الأسباب الفعّالة مع ملاحظة اختيارية، ويتحرر الكابتن.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cancel_reason_id\": \"{{active_cancel_reason_id}}\",\n  \"cancel_note\": \"اتصل الزبون وألغى\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }

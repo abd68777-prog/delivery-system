@@ -294,6 +294,8 @@ const settings = folder('الإعدادات', [
         test() {
             pm.test('status 200', () => pm.response.to.have.status(200));
             pm.test('active only', () => pm.response.json().data.forEach((reason) => pm.expect(reason.is_active).to.equal(true)));
+            const first = pm.response.json().data[0];
+            if (first) pm.environment.set('active_cancel_reason_id', first.id);
         },
     }),
 
@@ -607,7 +609,40 @@ const orders = folder('الطلبات', [
             pm.test('closed now', () => pm.expect(delivered.closed_at).to.be.a('string'));
         },
     }),
-], 'إنشاء الطلب والإسناد والتبديل والسحب وتم التوصيل للدورين. العنوان من عناوين الزبون الظاهرة.');
+
+    api('إعادة فتح طلب مُوصل (DELIVERED → CAPTAIN_WITH)', 'POST', '/api/v1/orders/{{order_id}}/reopen', {
+        auth: bearer('admin_token'),
+        description: 'للمدير. يعود مع الكابتن نفسه. المقفل بدفعة = 409 ORDER_LOCKED، والكابتن الموقوف = 409 CAPTAIN_INACTIVE.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const reopened = pm.response.json().data;
+            pm.test('with the captain again', () => pm.expect(reopened.status).to.equal('CAPTAIN_WITH'));
+            pm.test('not closed', () => pm.expect(reopened.closed_at).to.equal(null));
+        },
+    }),
+
+    api('إلغاء طلب (NEW / CAPTAIN_WITH → CANCELLED)', 'POST', '/api/v1/orders/{{order_id}}/cancel', {
+        auth: bearer('admin_token'),
+        description: 'سيناريو: سبب معطّل (عُطّل في فولدر الإعدادات) = 422 على cancel_reason_id.',
+        body: { cancel_reason_id: '{{cancel_reason_id}}' },
+        test() {
+            pm.test('status 422', () => pm.response.to.have.status(422));
+            pm.test('reason error', () => pm.expect(pm.response.json().errors).to.have.property('cancel_reason_id'));
+        },
+    }),
+
+    api('إلغاء طلب (NEW / CAPTAIN_WITH → CANCELLED)', 'POST', '/api/v1/orders/{{order_id}}/cancel', {
+        auth: bearer('admin_token'),
+        description: 'للمدير. السبب من الأسباب الفعّالة مع ملاحظة اختيارية، ويتحرر الكابتن.',
+        body: { cancel_reason_id: '{{active_cancel_reason_id}}', cancel_note: 'اتصل الزبون وألغى' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const cancelled = pm.response.json().data;
+            pm.test('cancelled', () => pm.expect(cancelled.status).to.equal('CANCELLED'));
+            pm.test('with its reason', () => pm.expect(cancelled.cancel_reason.id).to.equal(pm.environment.get('active_cancel_reason_id')));
+        },
+    }),
+], 'إنشاء الطلب وتعديله والإسناد والتبديل والسحب وتم التوصيل، ثم إعادة الفتح والإلغاء للمدير. العنوان من عناوين الزبون الظاهرة.');
 
 const activityLogs = folder('سجل العمليات', [
     api('سجل العمليات (قراءة فقط)', 'GET', '/api/v1/activity-logs', {
@@ -738,7 +773,7 @@ const collection = {
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
-const saved = ['me_id', 'user_id', 'cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_updated_at', 'order_customer_id', 'order_address_id', 'captain2_id', 'captain2_mobile'];
+const saved = ['me_id', 'user_id', 'cancel_reason_id', 'active_cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_updated_at', 'order_customer_id', 'order_address_id', 'captain2_id', 'captain2_mobile'];
 
 function environment(id, name, baseUrl) {
     return {
