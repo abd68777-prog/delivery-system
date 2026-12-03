@@ -546,6 +546,46 @@ const orders = folder('الطلبات', [
         test() {
             pm.test('status 200', () => pm.response.to.have.status(200));
             pm.test('waiting again', () => pm.expect(pm.response.json().data.status).to.equal('NEW'));
+            pm.environment.set('order_updated_at', pm.response.json().data.updated_at);
+        },
+    }),
+
+    api('تعديل الطلب (النص، العنوان، الملاحظات، الأجرة)', 'PATCH', '/api/v1/orders/{{order_id}}', {
+        description: 'الحقول المتغيّرة فقط مع updated_at من آخر استجابة. needs_reprint إن كان مع كابتن.',
+        body: { updated_at: '{{order_updated_at}}', notes: 'الطابق الثالث، الباب اليسار', fee: 200 },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const edited = pm.response.json();
+            pm.test('fee modified', () => pm.expect(edited.data.fee_modified).to.equal(true));
+            pm.test('needs_reprint is sent', () => pm.expect(edited.meta.needs_reprint).to.be.a('boolean'));
+            pm.environment.set('stale_updated_at', pm.environment.get('order_updated_at'));
+            pm.environment.set('order_updated_at', edited.data.updated_at);
+        },
+    }),
+
+    api('تعديل الطلب (النص، العنوان، الملاحظات، الأجرة)', 'PATCH', '/api/v1/orders/{{order_id}}', {
+        description: 'سيناريو: updated_at قديم (الطلب عُدّل بعده) = 409 STALE_ORDER ولا يُحفظ شيء.',
+        pre() {
+            // The previous edit is in the same second as the read: send a value one minute older.
+            const old = new Date(Date.parse(pm.environment.get('stale_updated_at')) - 60000).toISOString();
+            pm.environment.set('stale_updated_at', old);
+        },
+        body: { updated_at: '{{stale_updated_at}}', body: 'نص من جهاز آخر' },
+        test() {
+            pm.test('status 409', () => pm.response.to.have.status(409));
+            pm.test('STALE_ORDER', () => pm.expect(pm.response.json().code).to.equal('STALE_ORDER'));
+        },
+    }),
+
+    api('تعديل حصة المكتب على طلب بعينه', 'PATCH', '/api/v1/orders/{{order_id}}/office-share', {
+        auth: bearer('admin_token'),
+        description: 'للمدير وحده، بين صفر والأجرة.',
+        body: { office_share: 50, updated_at: '{{order_updated_at}}' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const shared = pm.response.json().data;
+            pm.test('share modified', () => pm.expect(shared.share_modified).to.equal(true));
+            pm.environment.set('order_updated_at', shared.updated_at);
         },
     }),
 

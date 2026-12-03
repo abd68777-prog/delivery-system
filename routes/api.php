@@ -60,6 +60,8 @@ Route::prefix('v1')->group(function () {
 
         // Orders: status changes only through OrderStateMachine.
         Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
+        Route::patch('orders/{order}', [OrderController::class, 'update'])->name('orders.update');
+        Route::patch('orders/{order}/office-share', [OrderController::class, 'updateOfficeShare'])->name('orders.office-share');
         Route::post('orders/{order}/assign', [OrderController::class, 'assign'])->name('orders.assign');
         Route::post('orders/{order}/reassign', [OrderController::class, 'reassign'])->name('orders.reassign');
         Route::post('orders/{order}/unassign', [OrderController::class, 'unassign'])->name('orders.unassign');

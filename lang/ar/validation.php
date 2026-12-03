@@ -234,6 +234,10 @@ return [
         'captain_id' => 'الكابتن',
         'confirm_busy' => 'تأكيد الكابتن المشغول',
         'delivery_method' => 'طريقة تسليم الفاتورة',
+        'office_share' => 'حصة المكتب',
+        'updated_at' => 'وقت آخر تحديث للطلب',
+        'office_share' => 'حصة المكتب',
+        'updated_at' => 'وقت آخر تحديث للطلب',
 
         // Filters
         'q' => 'البحث',

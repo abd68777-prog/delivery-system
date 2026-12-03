@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\ActivityEvent;
 use App\Enums\DeliveryMethod;
 use App\Enums\ErrorCode;
+use App\Enums\OrderStatus;
 use App\Enums\OrderTransition;
 use App\Exceptions\ApiException;
 use App\Models\Captain;
@@ -34,6 +36,8 @@ class OrderService
         private readonly AddressService $addresses,
         private readonly SettingsService $settings,
         private readonly Idempotency $idempotency,
+        private readonly OrderGuard $guard,
+        private readonly ActivityLogger $logger,
     ) {}
 
     /**
@@ -180,6 +184,99 @@ class OrderService
 
             return $this->machine->apply($locked, OrderTransition::Deliver, $by);
         }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
+     * Edit the text, address, notes, fee or invoice method until the order is
+     * final (SRS §2.5, §4.4). Raising the fee never raises the office share.
+     * Refused with STALE_ORDER when the order changed since the client read it.
+     *
+     * @param  array{body?: string, address_id?: int, notes?: string|null, fee?: int, delivery_method?: string}  $changes
+     * @return array{0: Order, 1: bool} The order, and whether the captain's invoice must be printed or sent again.
+     */
+    public function update(Order $order, array $changes, string $clientUpdatedAt): array
+    {
+        return DB::transaction(function () use ($order, $changes, $clientUpdatedAt) {
+            // Same lock order as creating: the address, then the order.
+            $address = isset($changes['address_id'])
+                ? CustomerAddress::query()->lockForUpdate()->findOrFail($changes['address_id'])
+                : null;
+
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $this->guard->ensureFresh($locked, $clientUpdatedAt);
+
+            if ($locked->status->isFinal()) {
+                throw new ApiException(ErrorCode::OrderFinal, context: ['status' => $locked->status->value]);
+            }
+
+            if (isset($changes['fee']) && $changes['fee'] !== $locked->fee) {
+                $this->ensureMoneyEditable($locked);
+
+                if ($locked->office_share > $changes['fee']) {
+                    throw new ApiException(ErrorCode::ShareGreaterThanFee, context: ['fee' => $changes['fee'], 'office_share' => $locked->office_share]);
+                }
+
+                $changes['fee_modified'] = true;
+            }
+
+            if ($address !== null) {
+                // A copy: editing the address later never changes this order.
+                $changes['address_text'] = $address->text;
+            }
+
+            $locked->forceFill($changes)->save();
+            $this->logger->logChanges($locked);
+
+            if ($address !== null && $locked->wasChanged('address_id')) {
+                $this->addresses->markUsed($address);
+            }
+
+            // The captain already has the invoice: it is out of date now.
+            $needsReprint = $locked->status === OrderStatus::CaptainWith
+                && $locked->wasChanged(['body', 'address_text', 'notes', 'fee', 'delivery_method']);
+
+            return [$locked, $needsReprint];
+        }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
+     * The office share of one order (admin): from zero up to the fee. Allowed
+     * on a delivered order (it is what the captain owes) unless a payment
+     * already counted it; not on a cancelled one.
+     */
+    public function updateOfficeShare(Order $order, int $share, string $clientUpdatedAt): Order
+    {
+        return DB::transaction(function () use ($order, $share, $clientUpdatedAt) {
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $this->guard->ensureFresh($locked, $clientUpdatedAt);
+
+            if ($locked->status === OrderStatus::Cancelled) {
+                throw new ApiException(ErrorCode::OrderFinal, context: ['status' => $locked->status->value]);
+            }
+
+            $this->ensureMoneyEditable($locked);
+
+            if ($share > $locked->fee) {
+                throw new ApiException(ErrorCode::ShareGreaterThanFee, context: ['fee' => $locked->fee, 'office_share' => $share]);
+            }
+
+            if ($share !== $locked->office_share) {
+                $locked->forceFill(['office_share' => $share, 'share_modified' => true])->save();
+                $this->logger->logChanges($locked, ActivityEvent::ShareUpdated);
+            }
+
+            return $locked;
+        }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
+     * A payment counted this order: its fee and share are fixed (SRS §4.5).
+     */
+    private function ensureMoneyEditable(Order $locked): void
+    {
+        if ($locked->isLocked()) {
+            throw new ApiException(ErrorCode::OrderLocked, context: ['payment_id' => $locked->locked_by_payment_id]);
+        }
     }
 
     /**

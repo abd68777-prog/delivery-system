@@ -6,6 +6,8 @@ use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AssignOrderRequest;
 use App\Http\Requests\StoreOrderRequest;
+use App\Http\Requests\UpdateOfficeShareRequest;
+use App\Http\Requests\UpdateOrderRequest;
 use App\Http\Resources\OrderDetailResource;
 use App\Models\Order;
 use App\Services\OrderService;
@@ -31,6 +33,27 @@ class OrderController extends Controller
         return (new OrderDetailResource($this->forDetail($order)))
             ->response()
             ->setStatusCode($created ? 201 : 200);
+    }
+
+    /**
+     * meta.needs_reprint: the order is with a captain and the invoice they
+     * have is now out of date.
+     */
+    public function update(UpdateOrderRequest $request, Order $order): OrderDetailResource
+    {
+        [$order, $needsReprint] = $this->orders->update($order, $request->changes(), $request->clientUpdatedAt());
+
+        return (new OrderDetailResource($this->forDetail($order)))->additional(['meta' => ['needs_reprint' => $needsReprint]]);
+    }
+
+    /**
+     * The office share of one order (admin only).
+     */
+    public function updateOfficeShare(UpdateOfficeShareRequest $request, Order $order): OrderDetailResource
+    {
+        $order = $this->orders->updateOfficeShare($order, $request->officeShare(), $request->clientUpdatedAt());
+
+        return new OrderDetailResource($this->forDetail($order));
     }
 
     /**

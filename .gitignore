@@ -31,3 +31,6 @@ Thumbs.db
 /postman/
 /docs/postman/Delivery System API v1/
 /docs/postman/*.environment.yaml
+
+# Requirements document (kept locally, not in the repo)
+/docs/*SRS*.pdf

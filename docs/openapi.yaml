@@ -766,10 +766,12 @@ paths:
       tags: [الطلبات]
       summary: تعديل الطلب (النص، العنوان، الملاحظات، الأجرة)
       description: |
-        §2.5، §4.4. مسموح حتى يبلغ الطلب حالة نهائية. كل تعديل يُسجَّل قبل/بعد.
-        تعديل الأجرة يضع `fee_modified`، ولا يرفع الحصة تلقائيًا.
-        الطلب المقفل بدفعة: تُرفض تعديلات الأجرة.
-        إن كان الطلب مع كابتن تعود `meta.needs_reprint = true`.
+        §2.5، §4.4. للدورين. تُرسل الحقول المتغيّرة فقط مع `updated_at`. مسموح حتى يبلغ الطلب حالة نهائية،
+        وبعدها `ORDER_FINAL` مع `context.status`. كل تعديل يُسجَّل قبل/بعد (updated).
+        العنوان من عناوين زبون الطلب الظاهرة، ويُنسخ نصه على الطلب.
+        تغيير الأجرة يضع `fee_modified`، ولا يرفع الحصة تلقائيًا؛ أجرة أقل من الحصة = `SHARE_GREATER_THAN_FEE`،
+        والطلب المقفل بدفعة = `ORDER_LOCKED`.
+        `meta.needs_reprint = true` إن كان الطلب مع كابتن وتغيّر ما على فاتورته (يبرز زر إعادة الطباعة/الإرسال).
         **`updated_at` (إجباري):** قيمة `updated_at` من آخر استجابة للطلب. إن تغيّر الطلب بعدها (تعديل أو إسناد أو
         توصيل من جهاز آخر) يُرفض بـ 409 `STALE_ORDER` ولا يُحفظ شيء؛ تعيد الواجهة جلب `GET /orders/{order}`
         وتُظهر شريط «عُدّل الطلب من جهاز آخر». المقارنة بدقة الثانية.
@@ -804,10 +806,12 @@ paths:
                     message: عُدّل الطلب من جهاز آخر، حدّث الصفحة ثم أعد المحاولة.
                     code: STALE_ORDER
                     context: { current_updated_at: '2026-12-02T14:31:00+03:00', updated_by: { id: 3, name: سامر } }
-                transition:
-                  value: { message: 'لا يمكن تنفيذ هذا الإجراء: الطلب بحالة «ملغى».', code: INVALID_TRANSITION, context: { status: CANCELLED } }
+                final:
+                  value: { message: الطلب في حالة نهائية ولا يُعدَّل., code: ORDER_FINAL, context: { status: CANCELLED } }
                 locked:
-                  value: { message: الطلب محسوب في دفعة مقبوضة ولا يُعدَّل ولا يُعاد فتحه., code: ORDER_LOCKED }
+                  value: { message: الطلب محسوب في دفعة مقبوضة ولا يُعدَّل ولا يُعاد فتحه., code: ORDER_LOCKED, context: { payment_id: 7 } }
+                share:
+                  value: { message: حصة المكتب أكبر من الأجرة., code: SHARE_GREATER_THAN_FEE, context: { fee: 30, office_share: 50 } }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   /orders/{order}/office-share:
@@ -817,7 +821,9 @@ paths:
       tags: [الطلبات]
       summary: تعديل حصة المكتب على طلب بعينه
       description: |
-        للمدير وحده. يضع `share_modified`. الحصة بين صفر والأجرة. يُرفض على الطلب المقفل.
+        للمدير وحده (§4.4). يضع `share_modified`. الحصة بين صفر والأجرة (`SHARE_GREATER_THAN_FEE`).
+        مسموح على الطلب «تم التوصيل» ما لم تُقفله دفعة (`ORDER_LOCKED`)، ومرفوض على الملغى (`ORDER_FINAL`).
+        يُسجَّل (share_updated).
         **`updated_at` (إجباري):** قيمة `updated_at` من آخر استجابة للطلب. إن تغيّر الطلب بعدها (تعديل أو إسناد أو
         توصيل من جهاز آخر) يُرفض بـ 409 `STALE_ORDER` ولا يُحفظ شيء؛ تعيد الواجهة جلب `GET /orders/{order}`
         وتُظهر شريط «عُدّل الطلب من جهاز آخر». المقارنة بدقة الثانية.
@@ -843,6 +849,7 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: حالة الطلب لا تسمح، أو الطلب تغيّر منذ قرأته الواجهة (`STALE_ORDER`)
           content:
@@ -854,10 +861,12 @@ paths:
                     message: عُدّل الطلب من جهاز آخر، حدّث الصفحة ثم أعد المحاولة.
                     code: STALE_ORDER
                     context: { current_updated_at: '2026-12-02T14:31:00+03:00', updated_by: { id: 3, name: سامر } }
-                transition:
-                  value: { message: 'لا يمكن تنفيذ هذا الإجراء: الطلب بحالة «ملغى».', code: INVALID_TRANSITION, context: { status: CANCELLED } }
+                final:
+                  value: { message: الطلب في حالة نهائية ولا يُعدَّل., code: ORDER_FINAL, context: { status: CANCELLED } }
                 locked:
-                  value: { message: الطلب محسوب في دفعة مقبوضة ولا يُعدَّل ولا يُعاد فتحه., code: ORDER_LOCKED }
+                  value: { message: الطلب محسوب في دفعة مقبوضة ولا يُعدَّل ولا يُعاد فتحه., code: ORDER_LOCKED, context: { payment_id: 7 } }
+                share:
+                  value: { message: حصة المكتب أكبر من الأجرة., code: SHARE_GREATER_THAN_FEE, context: { fee: 30, office_share: 50 } }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   /orders/{order}/assign:
