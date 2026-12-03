@@ -3063,6 +3063,156 @@
               ]
             }
           }
+        },
+        {
+          "name": "تسجيل دفعة من الكابتن",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('payment_client_uuid', pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.sendRequest({",
+                  "    url: pm.environment.get('base_url') + '/api/v1/accounting/captains/' + pm.environment.get('captain_id'),",
+                  "    header: { Authorization: 'Bearer ' + pm.environment.get('admin_token'), Accept: 'application/json' },",
+                  "}, (err, res) => {",
+                  "    const due = res.json().data.suggested_payment;",
+                  "    pm.environment.set('payment_due', due);",
+                  "    pm.environment.set('payment_amount', Math.max(due, 1));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (Number(pm.environment.get('payment_due')) > 0) {",
+                  "    pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "    pm.test('paid in full', () => pm.expect(pm.response.json().data.balance).to.equal(0));",
+                  "} else {",
+                  "    pm.test('nothing due: 409', () => pm.response.to.have.status(409));",
+                  "    pm.test('PAYMENT_EXCEEDS_BALANCE', () => pm.expect(pm.response.json().code).to.equal('PAYMENT_EXCEEDS_BALANCE'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/accounting/captains/{{captain_id}}/payments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounting",
+                "captains",
+                "{{captain_id}}",
+                "payments"
+              ]
+            },
+            "description": "المبلغ من 1 حتى الرصيد. تقفل كل طلبات الكابتن «تم التوصيل» قبلها. client_uuid يُولَّد مرة لكل نموذج.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_uuid\": \"{{payment_client_uuid}}\",\n  \"amount\": \"{{payment_amount}}\",\n  \"note\": \"دفعة نهاية اليوم\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "تسجيل دفعة من الكابتن",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (Number(pm.environment.get('payment_due')) > 0) {",
+                  "    pm.test('status 200 (not paid again)', () => pm.response.to.have.status(200));",
+                  "    pm.test('balance unchanged', () => pm.expect(pm.response.json().data.balance).to.equal(0));",
+                  "} else {",
+                  "    pm.test('still 409', () => pm.response.to.have.status(409));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/accounting/captains/{{captain_id}}/payments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounting",
+                "captains",
+                "{{captain_id}}",
+                "payments"
+              ]
+            },
+            "description": "إعادة المحاولة بنفس client_uuid: 200 بحالة الحساب نفسها، بلا خصم ثانٍ (إن كانت الأولى قد سُجّلت).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_uuid\": \"{{payment_client_uuid}}\",\n  \"amount\": \"{{payment_amount}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -3778,6 +3928,67 @@
                       "type": "string"
                     }
                   ]
+                }
+              }
+            },
+            {
+              "name": "الموظف: تسجيل دفعة مرفوض",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 403', () => pm.response.to.have.status(403));",
+                      "pm.test('code FORBIDDEN', () => pm.expect(pm.response.json().code).to.equal('FORBIDDEN'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/accounting/captains/{{captain_id}}/payments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "accounting",
+                    "captains",
+                    "{{captain_id}}",
+                    "payments"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{$guid}}\",\n  \"amount\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
                 }
               }
             },

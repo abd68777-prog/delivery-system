@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\CaptainPaymentFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
+#[Fillable(['client_uuid', 'captain_id', 'amount', 'received_by', 'note', 'is_cancelled', 'cancel_reason', 'cancelled_by', 'cancelled_at'])]
 class CaptainPayment extends Model
 {
     /** @use HasFactory<CaptainPaymentFactory> */

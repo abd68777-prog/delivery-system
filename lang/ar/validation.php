@@ -228,6 +228,7 @@ return [
         // Captains
         'notes' => 'الملاحظات',
         'note' => 'الملاحظة',
+        'amount' => 'المبلغ',
         'include_inactive' => 'إظهار الموقوفين',
 
         // Orders

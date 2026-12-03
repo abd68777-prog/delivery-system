@@ -739,6 +739,46 @@ const accounting = folder('المحاسبة', [
             pm.test('has payments', () => pm.expect(account.payments).to.be.an('array'));
         },
     }),
+
+    api('تسجيل دفعة من الكابتن', 'POST', '/api/v1/accounting/captains/{{captain_id}}/payments', {
+        auth: bearer('admin_token'),
+        description: 'المبلغ من 1 حتى الرصيد. تقفل كل طلبات الكابتن «تم التوصيل» قبلها. client_uuid يُولَّد مرة لكل نموذج.',
+        body: { client_uuid: '{{payment_client_uuid}}', amount: '{{payment_amount}}', note: 'دفعة نهاية اليوم' },
+        pre() {
+            pm.environment.set('payment_client_uuid', pm.variables.replaceIn('{{$guid}}'));
+            pm.sendRequest({
+                url: pm.environment.get('base_url') + '/api/v1/accounting/captains/' + pm.environment.get('captain_id'),
+                header: { Authorization: 'Bearer ' + pm.environment.get('admin_token'), Accept: 'application/json' },
+            }, (err, res) => {
+                const due = res.json().data.suggested_payment;
+                pm.environment.set('payment_due', due);
+                pm.environment.set('payment_amount', Math.max(due, 1));
+            });
+        },
+        test() {
+            if (Number(pm.environment.get('payment_due')) > 0) {
+                pm.test('status 201', () => pm.response.to.have.status(201));
+                pm.test('paid in full', () => pm.expect(pm.response.json().data.balance).to.equal(0));
+            } else {
+                pm.test('nothing due: 409', () => pm.response.to.have.status(409));
+                pm.test('PAYMENT_EXCEEDS_BALANCE', () => pm.expect(pm.response.json().code).to.equal('PAYMENT_EXCEEDS_BALANCE'));
+            }
+        },
+    }),
+
+    api('تسجيل دفعة من الكابتن', 'POST', '/api/v1/accounting/captains/{{captain_id}}/payments', {
+        auth: bearer('admin_token'),
+        description: 'إعادة المحاولة بنفس client_uuid: 200 بحالة الحساب نفسها، بلا خصم ثانٍ (إن كانت الأولى قد سُجّلت).',
+        body: { client_uuid: '{{payment_client_uuid}}', amount: '{{payment_amount}}' },
+        test() {
+            if (Number(pm.environment.get('payment_due')) > 0) {
+                pm.test('status 200 (not paid again)', () => pm.response.to.have.status(200));
+                pm.test('balance unchanged', () => pm.expect(pm.response.json().data.balance).to.equal(0));
+            } else {
+                pm.test('still 409', () => pm.response.to.have.status(409));
+            }
+        },
+    }),
 ], 'للمدير فقط. الموظف 403 (سيناريو 3).');
 
 const activityLogs = folder('سجل العمليات', [
@@ -810,6 +850,11 @@ const scenarios = folder('سيناريوهات القبول', [
         }),
         api('الموظف: حسابات الكباتن مرفوضة', 'GET', '/api/v1/accounting/captains', {
             auth: bearer('staff_token'),
+            test: expectError(403, 'FORBIDDEN'),
+        }),
+        api('الموظف: تسجيل دفعة مرفوض', 'POST', '/api/v1/accounting/captains/{{captain_id}}/payments', {
+            auth: bearer('staff_token'),
+            body: { client_uuid: '{{$guid}}', amount: 1 },
             test: expectError(403, 'FORBIDDEN'),
         }),
         api('الموظف: سجل العمليات مرفوض', 'GET', '/api/v1/activity-logs', {

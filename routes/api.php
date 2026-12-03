@@ -84,6 +84,7 @@ Route::prefix('v1')->group(function () {
         // Accounting (admin): balances are computed, never stored.
         Route::get('accounting/captains', [AccountingController::class, 'index'])->name('accounting.captains.index');
         Route::get('accounting/captains/{captain}', [AccountingController::class, 'show'])->whereNumber('captain')->name('accounting.captains.show');
+        Route::post('accounting/captains/{captain}/payments', [AccountingController::class, 'storePayment'])->whereNumber('captain')->name('accounting.payments.store');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

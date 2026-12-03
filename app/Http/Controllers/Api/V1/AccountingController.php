@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StorePaymentRequest;
 use App\Http\Resources\CaptainAccountDetailResource;
 use App\Http\Resources\CaptainAccountResource;
 use App\Models\Captain;
 use App\Models\CaptainPayment;
 use App\Services\BalanceService;
+use App\Services\PaymentService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
 
@@ -18,7 +21,10 @@ use Illuminate\Support\Facades\Gate;
  */
 class AccountingController extends Controller
 {
-    public function __construct(private readonly BalanceService $balances) {}
+    public function __construct(
+        private readonly BalanceService $balances,
+        private readonly PaymentService $payments,
+    ) {}
 
     /**
      * Every active captain, and a deactivated one while they still owe (or
@@ -46,6 +52,22 @@ class AccountingController extends Controller
         Gate::authorize(Permission::AccountingManage->value);
 
         return new CaptainAccountDetailResource($this->forAccount($captain));
+    }
+
+    /**
+     * 201 with the account after the payment; 200 with the account as it is
+     * now when this client_uuid was already used (a retry): nothing is
+     * deducted twice.
+     */
+    public function storePayment(StorePaymentRequest $request, Captain $captain): JsonResponse
+    {
+        [$payment, $created] = $this->payments->record($captain, $request->amount(), $request->note(), $request->clientUuid(), $request->user());
+
+        $account = Captain::query()->findOrFail($payment->captain_id);
+
+        return (new CaptainAccountDetailResource($this->forAccount($account)))
+            ->response()
+            ->setStatusCode($created ? 201 : 200);
     }
 
     private function forAccount(Captain $captain): Captain
