@@ -641,6 +641,38 @@ const orders = folder('الطلبات', [
         },
     }),
 
+    api('بيانات الفاتورة الحرارية 80mm', 'GET', '/api/v1/orders/{{order_id}}/invoice', {
+        auth: bearer('staff_token'),
+        description: 'للدورين، والطلب مع كابتنه. بيانات الزبون من نسخة الطلب، وwhatsapp_url بنص «طلب #N». الـ PDF يُولَّد في المتصفح.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const invoice = pm.response.json().data;
+            pm.test('first copy', () => pm.expect(invoice.is_duplicate).to.equal(false));
+            pm.test('order number', () => pm.expect(invoice.order_number).to.equal(pm.environment.get('order_number')));
+            pm.test('whatsapp link', () => pm.expect(invoice.whatsapp_url).to.match(/^https:\/\/wa\.me\/963\d{9}\?text=/));
+        },
+    }),
+
+    api('تسجيل طباعة أو تنزيل PDF', 'POST', '/api/v1/orders/{{order_id}}/prints', {
+        auth: bearer('staff_token'),
+        description: 'أول طباعة أو PDF هي الأصل.',
+        body: { type: 'print' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.test('original', () => pm.expect(pm.response.json().data.is_duplicate).to.equal(false));
+        },
+    }),
+
+    api('تسجيل طباعة أو تنزيل PDF', 'POST', '/api/v1/orders/{{order_id}}/prints', {
+        auth: bearer('staff_token'),
+        description: 'كل ما بعد الأولى من أي نوع «نسخة مكررة».',
+        body: { type: 'pdf' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.test('duplicate', () => pm.expect(pm.response.json().data.is_duplicate).to.equal(true));
+        },
+    }),
+
     api('تم التوصيل (CAPTAIN_WITH → DELIVERED)', 'POST', '/api/v1/orders/{{order_id}}/deliver', {
         auth: bearer('staff_token'),
         description: 'للدورين. closed_at من ساعة الخادم، والكابتن يتحرّر إن لم يبقَ معه طلب.',
@@ -684,7 +716,7 @@ const orders = folder('الطلبات', [
             pm.test('with its reason', () => pm.expect(cancelled.cancel_reason.id).to.equal(pm.environment.get('active_cancel_reason_id')));
         },
     }),
-], 'إنشاء الطلب وتعديله والإسناد والتبديل والسحب وتم التوصيل، ثم إعادة الفتح والإلغاء للمدير. العنوان من عناوين الزبون الظاهرة.');
+], 'إنشاء الطلب وتعديله والإسناد والتبديل والسحب والفاتورة والطباعة وتم التوصيل، ثم إعادة الفتح والإلغاء للمدير. العنوان من عناوين الزبون الظاهرة.');
 
 const activityLogs = folder('سجل العمليات', [
     api('سجل العمليات (قراءة فقط)', 'GET', '/api/v1/activity-logs', {

@@ -12,4 +12,7 @@ return [
         'CANCELLED' => 'ملغى',
     ],
 
+    // The ready line of the WhatsApp message to the captain (SRS §2.7).
+    'whatsapp_text' => 'طلب #:number',
+
 ];

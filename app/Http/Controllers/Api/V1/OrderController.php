@@ -171,6 +171,6 @@ class OrderController extends Controller
 
     private function forDetail(Order $order): Order
     {
-        return Order::query()->with(['captain', 'cancelReason', 'createdBy'])->findOrFail($order->id);
+        return Order::query()->with(['captain', 'cancelReason', 'createdBy', 'prints.user'])->findOrFail($order->id);
     }
 }

@@ -1068,8 +1068,10 @@ paths:
       description: |
         كل ما يُطبع على الفاتورة (§2.6). لا أسعار للأغراض. الأجرة بالليرة الجديدة،
         وسطر المقابل القديم فقط إن كان الإعداد مفعّلًا.
-        `is_duplicate` صحيح إن سبقت طباعة، فتحمل الفاتورة عبارة «نسخة مكررة».
-        الـ PDF يُولَّد بالتصميم نفسه ويُنزَّل على الجهاز، ولا تُحفظ ملفات ولا روابط على الخادم.
+        `is_duplicate` صحيح إن سبقت طباعة أو PDF، فتحمل الفاتورة عبارة «نسخة مكررة».
+        الـ PDF يُولَّد **في المتصفح** بالتصميم نفسه ويُنزَّل على الجهاز، ولا تُحفظ ملفات ولا روابط على الخادم (قرار).
+        للدورين (`invoices.print`)، وفقط والطلب «مع الكابتن» (نفس `actions.print`).
+        بيانات الزبون من نسخة الطلب المحفوظة، فتعديل الزبون لاحقًا لا يغيّر الفاتورة. لا كاش: الكابتن و`is_duplicate` يتغيّران لحظيًا.
       operationId: getInvoice
       responses:
         '200':
@@ -1080,13 +1082,9 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/Invoice' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409':
-          description: الطلب بلا كابتن
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-              example: { message: أسند كابتنًا للطلب قبل طباعة فاتورته, code: ORDER_HAS_NO_CAPTAIN }
+        '409': { $ref: '#/components/responses/NotPrintable' }
 
   /orders/{order}/prints:
     parameters:
@@ -1094,7 +1092,10 @@ paths:
     post:
       tags: [الفاتورة]
       summary: تسجيل طباعة أو تنزيل PDF
-      description: كل طباعة تُسجَّل مع منفّذها ووقتها، ومنها تُميَّز النسخ المكررة.
+      description: |
+        كل طباعة أو تنزيل PDF يُسجَّل مع منفّذه ووقته (ويُكتب في سجل العمليات `printed`).
+        أول طباعة أو PDF هي الأصل، وكل ما بعدها **من أي نوع** `is_duplicate=true` (قرار: الـ PDF يصل الكابتن على واتساب فهي نسخة بيده).
+        لا يغيّر `updated_at` الطلب، فلا يسبب `STALE_ORDER` لجهاز آخر. نفس شروط الفاتورة.
       operationId: recordInvoicePrint
       requestBody:
         required: true
@@ -1114,11 +1115,10 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/InvoicePrint' }
-        '409':
-          description: الطلب بلا كابتن
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/NotPrintable' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   # ───────────────────────────── المحاسبة ─────────────────────────────
   /accounting/captains:
@@ -1864,6 +1864,18 @@ components:
               value: { message: الطلب محسوب في دفعة مقبوضة ولا يُعدَّل ولا يُعاد فتحه, code: ORDER_LOCKED }
             share:
               value: { message: حصة المكتب أكبر من الأجرة, code: SHARE_GREATER_THAN_FEE }
+    NotPrintable:
+      description: |
+        الفاتورة تُطبع فقط والطلب «مع الكابتن» (نفس `actions.print`):
+        بلا كابتن = `ORDER_HAS_NO_CAPTAIN`، وتم التوصيل أو ملغى = `ORDER_FINAL` مع `context.status`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            noCaptain:
+              value: { message: أسند كابتنًا للطلب قبل طباعة فاتورته., code: ORDER_HAS_NO_CAPTAIN, context: { status: NEW } }
+            final:
+              value: { message: الطلب في حالة نهائية ولا يُعدَّل., code: ORDER_FINAL, context: { status: DELIVERED } }
     UserGuardConflict:
       description: حماية الحسابات من إغلاق النظام
       content:

@@ -14,8 +14,8 @@ use Illuminate\Http\Request;
 /**
  * An order with everything the order screen needs (openapi: OrderDetail):
  * the full text, the status history, the allowed actions for this user, and
- * the office share for the admin only. Load "captain", "cancelReason" and
- * "createdBy" before.
+ * the office share for the admin only. Load "captain", "cancelReason",
+ * "createdBy" and "prints.user" before.
  *
  * @mixin Order
  */
@@ -40,8 +40,7 @@ class OrderDetailResource extends OrderListItemResource
             'cancel_note' => $this->cancel_note,
             'created_by' => $this->createdBy === null ? null : ['id' => $this->createdBy->id, 'name' => $this->createdBy->name],
             'status_history' => $this->statusHistory(),
-            // Filled by the invoice task (invoice_prints).
-            'prints' => [],
+            'prints' => InvoicePrintResource::collection($this->prints),
             'actions' => $this->actions($user),
             'updated_at' => $this->updated_at,
         ];

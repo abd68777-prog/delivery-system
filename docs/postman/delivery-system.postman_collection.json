@@ -1825,7 +1825,7 @@
     },
     {
       "name": "الطلبات",
-      "description": "إنشاء الطلب وتعديله والإسناد والتبديل والسحب وتم التوصيل، ثم إعادة الفتح والإلغاء للمدير. العنوان من عناوين الزبون الظاهرة.",
+      "description": "إنشاء الطلب وتعديله والإسناد والتبديل والسحب والفاتورة والطباعة وتم التوصيل، ثم إعادة الفتح والإلغاء للمدير. العنوان من عناوين الزبون الظاهرة.",
       "item": [
         {
           "name": "إضافة عنوان للزبون",
@@ -2555,6 +2555,179 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"captain_id\": \"{{captain2_id}}\",\n  \"confirm_busy\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "بيانات الفاتورة الحرارية 80mm",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const invoice = pm.response.json().data;",
+                  "pm.test('first copy', () => pm.expect(invoice.is_duplicate).to.equal(false));",
+                  "pm.test('order number', () => pm.expect(invoice.order_number).to.equal(pm.environment.get('order_number')));",
+                  "pm.test('whatsapp link', () => pm.expect(invoice.whatsapp_url).to.match(/^https:\\/\\/wa\\.me\\/963\\d{9}\\?text=/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/invoice",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "invoice"
+              ]
+            },
+            "description": "للدورين، والطلب مع كابتنه. بيانات الزبون من نسخة الطلب، وwhatsapp_url بنص «طلب #N». الـ PDF يُولَّد في المتصفح.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "تسجيل طباعة أو تنزيل PDF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('original', () => pm.expect(pm.response.json().data.is_duplicate).to.equal(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/prints",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "prints"
+              ]
+            },
+            "description": "أول طباعة أو PDF هي الأصل.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"print\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "تسجيل طباعة أو تنزيل PDF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('duplicate', () => pm.expect(pm.response.json().data.is_duplicate).to.equal(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/orders/{{order_id}}/prints",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "orders",
+                "{{order_id}}",
+                "prints"
+              ]
+            },
+            "description": "كل ما بعد الأولى من أي نوع «نسخة مكررة».",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staff_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"pdf\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

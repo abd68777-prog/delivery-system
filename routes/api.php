@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\CancelReasonController;
 use App\Http\Controllers\Api\V1\CaptainController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\SearchController;
@@ -74,6 +75,10 @@ Route::prefix('v1')->group(function () {
         Route::post('orders/{order}/deliver', [OrderController::class, 'deliver'])->name('orders.deliver');
         Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
         Route::post('orders/{order}/reopen', [OrderController::class, 'reopen'])->name('orders.reopen');
+
+        // The invoice: the PDF is made in the browser, only prints are kept.
+        Route::get('orders/{order}/invoice', [InvoiceController::class, 'show'])->whereNumber('order')->name('orders.invoice');
+        Route::post('orders/{order}/prints', [InvoiceController::class, 'store'])->whereNumber('order')->name('orders.prints.store');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

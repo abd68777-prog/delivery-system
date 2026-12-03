@@ -8,6 +8,7 @@ use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -86,6 +87,16 @@ class Order extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * Invoice prints and PDF downloads, oldest first.
+     *
+     * @return HasMany<InvoicePrint, $this>
+     */
+    public function prints(): HasMany
+    {
+        return $this->hasMany(InvoicePrint::class)->orderBy('id');
     }
 
     /**
