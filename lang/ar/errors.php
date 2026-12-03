@@ -53,5 +53,6 @@ return [
     // Accounting
     'PAYMENT_EXCEEDS_BALANCE' => 'المبلغ أكبر من الرصيد المتبقي (:balance ل.س).',
     'NO_PAYMENT_TO_CANCEL' => 'لا توجد دفعة فعّالة لهذا الكابتن.',
+    'PAYMENT_NOT_LAST' => 'يمكن إلغاء آخر دفعة فعّالة للكابتن فقط، حدّث الصفحة لترى آخر دفعة.',
 
 ];

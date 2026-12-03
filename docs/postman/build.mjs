@@ -779,6 +779,43 @@ const accounting = folder('المحاسبة', [
             }
         },
     }),
+
+    api('إلغاء آخر دفعة سُجّلت خطأ', 'POST', '/api/v1/accounting/captains/{{captain_id}}/payments/cancel-last', {
+        auth: bearer('admin_token'),
+        description: 'payment_id = آخر دفعة تعرضها الشاشة. تنفتح طلباتها ويعود الرصيد، وتبقى مشطوبة بالسجل.',
+        body: { payment_id: '{{last_payment_id}}', reason: 'سُجّل المبلغ خطأ' },
+        pre() {
+            pm.sendRequest({
+                url: pm.environment.get('base_url') + '/api/v1/accounting/captains/' + pm.environment.get('captain_id'),
+                header: { Authorization: 'Bearer ' + pm.environment.get('admin_token'), Accept: 'application/json' },
+            }, (err, res) => {
+                const active = res.json().data.payments.filter((p) => !p.is_cancelled);
+                // No active payment: an id that is not one, so the API answers NO_PAYMENT_TO_CANCEL.
+                pm.environment.set('payment_to_cancel_exists', active.length > 0);
+                pm.environment.set('last_payment_id', active.length ? active[0].id : 2147483647);
+            });
+        },
+        test() {
+            if (pm.environment.get('payment_to_cancel_exists')) {
+                pm.test('status 200', () => pm.response.to.have.status(200));
+                const cancelled = pm.response.json().data.payments.find((p) => p.id === Number(pm.environment.get('last_payment_id')));
+                pm.test('struck through', () => pm.expect(cancelled.is_cancelled).to.equal(true));
+            } else {
+                pm.test('nothing to cancel: 409', () => pm.response.to.have.status(409));
+                pm.test('NO_PAYMENT_TO_CANCEL', () => pm.expect(pm.response.json().code).to.equal('NO_PAYMENT_TO_CANCEL'));
+            }
+        },
+    }),
+
+    api('إلغاء آخر دفعة سُجّلت خطأ', 'POST', '/api/v1/accounting/captains/{{captain_id}}/payments/cancel-last', {
+        auth: bearer('admin_token'),
+        description: 'ضغطة مزدوجة: نفس payment_id مرة ثانية = 409 (PAYMENT_NOT_LAST أو NO_PAYMENT_TO_CANCEL)، ولا تُلغى دفعة أخرى.',
+        body: { payment_id: '{{last_payment_id}}', reason: 'سُجّل المبلغ خطأ' },
+        test() {
+            pm.test('status 409', () => pm.response.to.have.status(409));
+            pm.test('nothing else cancelled', () => pm.expect(['PAYMENT_NOT_LAST', 'NO_PAYMENT_TO_CANCEL']).to.include(pm.response.json().code));
+        },
+    }),
 ], 'للمدير فقط. الموظف 403 (سيناريو 3).');
 
 const activityLogs = folder('سجل العمليات', [

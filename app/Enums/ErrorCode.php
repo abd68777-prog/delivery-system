@@ -50,6 +50,7 @@ enum ErrorCode: string
     // Accounting
     case PaymentExceedsBalance = 'PAYMENT_EXCEEDS_BALANCE';
     case NoPaymentToCancel = 'NO_PAYMENT_TO_CANCEL';
+    case PaymentNotLast = 'PAYMENT_NOT_LAST';
 
     public function status(): int
     {

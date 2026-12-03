@@ -1237,7 +1237,12 @@ paths:
     post:
       tags: [المحاسبة]
       summary: إلغاء آخر دفعة سُجّلت خطأ
-      description: تنفتح الطلبات التي أقفلتها، وتبقى الدفعة الملغاة في السجل مشطوبة مع السبب ومن ألغى.
+      description: |
+        للمدير فقط. تُلغى **آخر دفعة غير ملغاة** للكابتن فقط، والسبب إجباري.
+        `payment_id` هو الدفعة التي تعرضها الشاشة كآخر دفعة: إن لم تكن هي آخر دفعة فعّالة (دفعة أقدم، أو أُلغيت للتو بضغطة مزدوجة
+        أو من جهاز آخر، أو لكابتن آخر) = 409 `PAYMENT_NOT_LAST` مع `context.last_payment_id`، ولا يُلغى شيء.
+        تنفتح الطلبات التي أقفلتها (`locked_by_payment_id = null`) ويعود الرصيد، وتبقى الدفعة في السجل مشطوبة
+        مع السبب ومن ألغى والوقت. تُسجَّل (`payment_cancelled`).
       operationId: cancelLastPayment
       x-roles: [admin]
       requestBody:
@@ -1246,8 +1251,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [reason]
+              required: [payment_id, reason]
               properties:
+                payment_id: { type: integer, description: آخر دفعة كما تعرضها الشاشة }
                 reason: { type: string, minLength: 1, maxLength: 500 }
       responses:
         '200':
@@ -1259,12 +1265,20 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/CaptainAccountDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: لا دفعة لإلغائها
+          description: لا دفعة فعّالة، أو الدفعة المرسلة ليست آخر دفعة فعّالة
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-              example: { message: لا توجد دفعة فعّالة لهذا الكابتن, code: NO_PAYMENT_TO_CANCEL }
+              examples:
+                none:
+                  value: { message: لا توجد دفعة فعّالة لهذا الكابتن., code: NO_PAYMENT_TO_CANCEL, context: { payment_id: 12 } }
+                notLast:
+                  value:
+                    message: يمكن إلغاء آخر دفعة فعّالة للكابتن فقط، حدّث الصفحة لترى آخر دفعة.
+                    code: PAYMENT_NOT_LAST
+                    context: { payment_id: 11, last_payment_id: 12 }
         '422': { $ref: '#/components/responses/ValidationError' }
 
   # ───────────────────────────── التقارير ─────────────────────────────
@@ -1972,6 +1986,7 @@ components:
         - CANCEL_REASON_INACTIVE
         - PAYMENT_EXCEEDS_BALANCE
         - NO_PAYMENT_TO_CANCEL
+        - PAYMENT_NOT_LAST
         - LAST_ACTIVE_ADMIN
         - SELF_DEACTIVATION
 

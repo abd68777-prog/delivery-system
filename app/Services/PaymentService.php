@@ -86,6 +86,59 @@ class PaymentService
     }
 
     /**
+     * Cancel the captain's last payment that is not cancelled (a mistake):
+     * the orders it locked are open again, and it stays in the history,
+     * struck through, with the reason, who cancelled it and when. Only the
+     * payment the client shows as the last one: any other (an older one, or
+     * one already cancelled by a double click or another device) is refused
+     * with PAYMENT_NOT_LAST, so nothing else is cancelled by mistake.
+     */
+    public function cancelLast(Captain $captain, int $paymentId, string $reason, User $by): CaptainPayment
+    {
+        return DB::transaction(function () use ($captain, $paymentId, $reason, $by) {
+            // The same lock as record(): a payment and a cancel never interleave.
+            $locked = Captain::query()->lockForUpdate()->findOrFail($captain->id);
+
+            $last = CaptainPayment::query()
+                ->where('captain_id', $locked->id)
+                ->where('is_cancelled', false)
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($last === null) {
+                throw new ApiException(ErrorCode::NoPaymentToCancel, context: ['payment_id' => $paymentId]);
+            }
+
+            if ($last->id !== $paymentId) {
+                throw new ApiException(ErrorCode::PaymentNotLast, context: ['payment_id' => $paymentId, 'last_payment_id' => $last->id]);
+            }
+
+            $last->forceFill([
+                'is_cancelled' => true,
+                'cancel_reason' => $reason,
+                'cancelled_by' => $by->id,
+                'cancelled_at' => now(),
+            ])->save();
+
+            // One statement; updated_at is left alone, as when they were locked.
+            $unlocked = Order::query()->where('locked_by_payment_id', $last->id)->toBase()->update(['locked_by_payment_id' => null]);
+
+            $this->logger->log($last, ActivityEvent::PaymentCancelled,
+                before: ['is_cancelled' => false],
+                after: [
+                    'is_cancelled' => true,
+                    'cancel_reason' => $reason,
+                    'amount' => $last->amount,
+                    'unlocked_orders_count' => $unlocked,
+                ],
+            );
+
+            return $last;
+        }, self::DEADLOCK_ATTEMPTS);
+    }
+
+    /**
      * The balance read under the captain lock: shares of orders already
      * locked (frozen) + shares being locked now - payments not cancelled
      * (written only under the same lock).

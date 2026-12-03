@@ -229,6 +229,8 @@ return [
         'notes' => 'الملاحظات',
         'note' => 'الملاحظة',
         'amount' => 'المبلغ',
+        'payment_id' => 'الدفعة',
+        'reason' => 'السبب',
         'include_inactive' => 'إظهار الموقوفين',
 
         // Orders

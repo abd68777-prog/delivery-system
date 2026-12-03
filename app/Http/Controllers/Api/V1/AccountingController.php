@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CancelLastPaymentRequest;
 use App\Http\Requests\StorePaymentRequest;
 use App\Http\Resources\CaptainAccountDetailResource;
 use App\Http\Resources\CaptainAccountResource;
@@ -68,6 +69,17 @@ class AccountingController extends Controller
         return (new CaptainAccountDetailResource($this->forAccount($account)))
             ->response()
             ->setStatusCode($created ? 201 : 200);
+    }
+
+    /**
+     * The account after the cancel: the balance is back and the orders the
+     * payment locked are open again.
+     */
+    public function cancelLastPayment(CancelLastPaymentRequest $request, Captain $captain): CaptainAccountDetailResource
+    {
+        $this->payments->cancelLast($captain, $request->paymentId(), $request->reason(), $request->user());
+
+        return new CaptainAccountDetailResource($this->forAccount($captain->fresh() ?? $captain));
     }
 
     private function forAccount(Captain $captain): Captain
