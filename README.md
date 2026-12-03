@@ -24,6 +24,11 @@ docker compose up -d --build
 
 أول بيلد بياخد وقت (عم ينزّل الصور ويبني إضافات PHP). بعدها التشغيل بيصير خلال ثواني.
 
+**الحاويات بتشغّل الكود المبني جوّا الـ image، مش مجلد المشروع:** ربط المجلد على Docker Desktop (Windows/macOS) بطيء جداً (كل طلب كان ياخد 0.15–5 ثواني، وصار ~10ms). لهيك:
+- أي تعديل على كود الباك إند ما بيبيّن بالسيرفر إلا بعد `docker compose up -d --build`.
+- الاختبارات والأوامر على الكود الحي من خدمة `dev` (ما بتشتغل مع `up`): `docker compose run --rm dev php artisan test`.
+- اللوغز والشعار المرفوع بـ volume اسمه `storage`.
+
 افتح المشروع على: **http://localhost:8000**
 
 عند أول تشغيل، سكربت الـ entrypoint بيعمل تلقائياً:
@@ -135,14 +140,17 @@ docker compose ps
 docker compose logs -f app
 docker compose logs -f queue
 
-# أوامر Artisan
-docker compose exec app php artisan migrate
-docker compose exec app php artisan migrate:fresh --seed
-docker compose exec app php artisan tinker
-docker compose exec app php artisan test
+# بعد أي تعديل على الباك إند (الـ migrations الجديدة بتشتغل تلقائياً عند البدء)
+docker compose up -d --build
 
-# Composer
-docker compose exec app composer require vendor/package
+# أوامر Artisan على الكود الحي (خدمة dev)
+docker compose run --rm dev php artisan migrate
+docker compose run --rm dev php artisan migrate:fresh --seed
+docker compose run --rm dev php artisan tinker
+docker compose run --rm dev php artisan test
+
+# Composer (على مجلد المشروع، وبعدها --build)
+docker compose run --rm dev composer require vendor/package
 
 # الدخول لشِل الحاوية
 docker compose exec app bash
@@ -173,7 +181,7 @@ composer postman -- --folder "سيناريوهات القبول"      # السي
 الاختبارات بتشتغل جوا Docker على قاعدة MySQL منفصلة اسمها `delivery_testing`، وما بتلمس قاعدة التطوير أبداً (الـ tests بترفض تشتغل على أي قاعدة اسمها ما بينتهي بـ `_testing`):
 
 ```bash
-docker compose exec app php artisan test
+docker compose run --rm dev php artisan test
 vendor/bin/pint                                # التنسيق
 vendor/bin/phpstan analyse --memory-limit=1G   # التحليل الثابت (Larastan)
 ```

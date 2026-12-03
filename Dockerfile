@@ -14,7 +14,7 @@ RUN composer install \
     --prefer-dist \
     --ignore-platform-reqs
 COPY . .
-RUN composer dump-autoload --optimize --no-dev --no-scripts
+RUN composer dump-autoload --optimize --classmap-authoritative --no-dev --no-scripts
 
 ############################################
 # Stage 2: Frontend assets (Vite)
@@ -67,6 +67,9 @@ RUN apk add --no-cache \
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/zz-app.ini
+# Re-check changed PHP files (bind-mounted code); docker-compose sets 0 for
+# the app containers, which run the code baked into the image.
+ENV PHP_OPCACHE_VALIDATE_TIMESTAMPS=1
 
 WORKDIR /var/www/html
 

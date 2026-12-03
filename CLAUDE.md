@@ -62,12 +62,14 @@ Redis في Docker لأن الإسناد الذري والبث اللحظي يح�
 ## الأوامر
 
 ```bash
-docker compose exec app php artisan test        # الاختبارات على MySQL (delivery_testing)
+docker compose run --rm dev php artisan test    # الاختبارات على MySQL (delivery_testing)، على الكود الحي
 vendor/bin/pint                                  # التنسيق
 vendor/bin/phpstan analyse --memory-limit=1G     # التحليل الثابت (Larastan، level 6)
 ```
 
 قبل إنهاء أي مهمة يجب أن تنجح الثلاثة.
+
+الخدمات (`app` و`queue` و`reverb` و`scheduler`) تشغّل الكود المبني في الـ image بلا ربط للمجلد، مع config cache وopcache بلا فحص ملفات (ربط المجلد على Windows جعل كل طلب 0.15–5 ثوانٍ). أي تعديل على الكود يظهر في الخادم (وفي Newman) بعد `docker compose up -d --build` فقط.
 
 ## أسلوب الكود
 

@@ -41,11 +41,11 @@ if [ "${RUN_SEEDERS:-false}" = "true" ]; then
     php artisan db:seed --force --no-interaction
 fi
 
-if [ "${APP_ENV}" = "production" ]; then
-    php artisan config:cache
-    php artisan route:cache
-    php artisan view:cache
-    php artisan event:cache
+# Config, routes, events and views cached once at start: no .env or config
+# file is read per request. For code baked into the image only (docker-compose
+# sets APP_OPTIMIZE), never for the bind-mounted "dev" service.
+if [ "${APP_ENV}" = "production" ] || [ "${APP_OPTIMIZE:-false}" = "true" ]; then
+    php artisan optimize --no-interaction
 fi
 
 exec "$@"
