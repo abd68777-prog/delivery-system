@@ -33,6 +33,7 @@ class OrderDetailResource extends OrderListItemResource
             'body' => $this->body,
             'notes' => $this->notes,
             'address_id' => $this->address_id,
+            'area' => $this->area === null ? null : ['id' => $this->area->id, 'name' => $this->area->name],
             'office_share' => $this->when($user?->hasPermission(Permission::AccountingManage) === true, $this->office_share),
             'is_locked' => $this->resource->isLocked(),
             'locked_by_payment_id' => $this->locked_by_payment_id,

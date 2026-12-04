@@ -1685,6 +1685,87 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
+  /areas:
+    get:
+      tags: [الإعدادات]
+      summary: المناطق
+      description: |
+        الافتراضي المناطق الفعّالة فقط (قائمة اختيار المنطقة في نموذج العنوان)، بترتيب الاسم.
+        `active_only=false` يعرض الموقوفة أيضًا، لمن يملك `settings.manage` فقط؛ غيره يرى الفعّالة دائمًا.
+      operationId: listAreas
+      parameters:
+        - name: active_only
+          in: query
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: المناطق
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Area' }
+    post:
+      tags: [الإعدادات]
+      summary: إضافة منطقة
+      description: الاسم لا يتكرر بين المناطق. تُسجَّل الإضافة.
+      operationId: createArea
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AreaInput' }
+      responses:
+        '201':
+          description: أُضيفت
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Area' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /areas/{area}:
+    parameters:
+      - name: area
+        in: path
+        required: true
+        schema: { type: integer }
+    put:
+      tags: [الإعدادات]
+      summary: تعديل منطقة أو تفعيلها/إيقافها
+      description: |
+        يُرسل الاسم دائمًا، و`is_active` اختياري. لا حذف؛ الإيقاف يخفيها من قائمة الاختيار ويبقيها على
+        العناوين والطلبات القديمة. يُسجَّل ما تغيّر فقط.
+      operationId: updateArea
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AreaInput' }
+      responses:
+        '200':
+          description: عُدّلت
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Area' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
   # ───────────────────────────── المستخدمون ─────────────────────────────
   /users:
     get:
@@ -2198,12 +2279,15 @@ components:
         mobile: { type: string, description: 'أي صيغة؛ تُوحَّد إلى 09…', example: '00963944123456' }
     Address:
       type: object
-      required: [id, customer_id, label, text, is_hidden, last_used_at]
+      required: [id, customer_id, label, text, area, is_hidden, last_used_at]
       properties:
         id: { type: integer }
         customer_id: { type: integer }
         label: { type: [string, 'null'], example: بيت }
         text: { type: string, example: 'حي المزة، شارع ...، بناية ...، طابق 3' }
+        area:
+          description: منطقة العنوان، أو null للعناوين القديمة بلا منطقة. قد تكون منطقة أُوقفت لاحقًا.
+          oneOf: [{ $ref: '#/components/schemas/AreaRef' }, { type: 'null' }]
         is_hidden: { type: boolean }
         last_used_at:
           description: آخر طلب حُفظ عليه؛ يحدد الترتيب (الأحدث أولًا). null إن لم يُستخدم بعد
@@ -2214,6 +2298,11 @@ components:
       properties:
         label: { type: [string, 'null'], maxLength: 50 }
         text: { type: string, minLength: 1, maxLength: 500 }
+        area_id:
+          type: [integer, 'null']
+          description: |
+            منطقة فعّالة من `GET /areas` (اختياري الآن، وتطلبه الواجهة في النموذج). عليها تُحسب إحصائية المناطق.
+            في التعديل: عدم إرساله يبقي المنطقة كما هي، و`null` يزيلها.
 
     # ─── الكباتن ───
     CaptainStatus:
@@ -2365,11 +2454,14 @@ components:
       allOf:
         - $ref: '#/components/schemas/OrderListItem'
         - type: object
-          required: [body, notes, address_id, is_locked, locked_by_payment_id, cancel_reason, cancel_note, created_by, status_history, prints, actions, updated_at]
+          required: [body, notes, address_id, area, is_locked, locked_by_payment_id, cancel_reason, cancel_note, created_by, status_history, prints, actions, updated_at]
           properties:
             body: { type: string, example: "- 2 كيلو بندورة\n- ربطة خبز" }
             notes: { type: [string, 'null'] }
             address_id: { type: integer }
+            area:
+              description: منطقة العنوان لحظة حفظ الطلب أو تغيير عنوانه (نسخة، مثل نص العنوان)؛ null إن لم تكن له منطقة
+              oneOf: [{ $ref: '#/components/schemas/AreaRef' }, { type: 'null' }]
             office_share:
               $ref: '#/components/schemas/Money'
               description: يُرسل لمن يملك `accounting.manage` (المدير) فقط ويُحذف للموظف (قرار، §4.2)
@@ -2615,6 +2707,25 @@ components:
       properties:
         text: { type: string, minLength: 1, maxLength: 100, description: فريد بين الأسباب }
         is_active: { type: boolean, default: true }
+    AreaRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string, example: المزة }
+    Area:
+      allOf:
+        - $ref: '#/components/schemas/AreaRef'
+        - type: object
+          required: [is_active]
+          properties:
+            is_active: { type: boolean }
+    AreaInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: فريد بين المناطق }
+        is_active: { type: boolean, default: true }
 
     # ─── اللوحة الرئيسية ───
     Dashboard:
@@ -2655,7 +2766,7 @@ components:
     # ─── سجل العمليات ───
     EntityType:
       type: string
-      enum: [order, customer, address, captain, absence, payment, settings, cancel_reason, user]
+      enum: [order, customer, address, captain, absence, payment, settings, cancel_reason, area, user]
     ActivityEvent:
       type: string
       description: تغيير إعداد أو حساب يُسجَّل updated. المصادقة عبر Clerk، لذلك أُزيل password_set وlogin_locked.

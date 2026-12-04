@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AbsenceController;
 use App\Http\Controllers\Api\V1\AccountingController;
 use App\Http\Controllers\Api\V1\ActivityLogController;
 use App\Http\Controllers\Api\V1\AddressController;
+use App\Http\Controllers\Api\V1\AreaController;
 use App\Http\Controllers\Api\V1\CancelReasonController;
 use App\Http\Controllers\Api\V1\CaptainController;
 use App\Http\Controllers\Api\V1\CustomerController;
@@ -43,6 +44,9 @@ Route::prefix('v1')->group(function () {
         Route::post('settings/logo', [SettingsController::class, 'uploadLogo'])->name('settings.logo');
         Route::get('settings/public', [SettingsController::class, 'public'])->name('settings.public');
 
+        Route::get('areas', [AreaController::class, 'index'])->name('areas.index');
+        Route::post('areas', [AreaController::class, 'store'])->name('areas.store');
+        Route::put('areas/{area}', [AreaController::class, 'update'])->name('areas.update');
         Route::get('cancel-reasons', [CancelReasonController::class, 'index'])->name('cancel-reasons.index');
         Route::post('cancel-reasons', [CancelReasonController::class, 'store'])->name('cancel-reasons.store');
         Route::put('cancel-reasons/{reason}', [CancelReasonController::class, 'update'])->name('cancel-reasons.update');

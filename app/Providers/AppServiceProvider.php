@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Auth\ClerkUserResolver;
 use App\Enums\EntityType;
 use App\Enums\Permission;
+use App\Models\Area;
 use App\Models\CancelReason;
 use App\Models\Captain;
 use App\Models\CaptainAbsence;
@@ -68,6 +69,7 @@ class AppServiceProvider extends ServiceProvider
             EntityType::User->value => User::class,
             EntityType::Settings->value => Setting::class,
             EntityType::CancelReason->value => CancelReason::class,
+            EntityType::Area->value => Area::class,
             EntityType::Customer->value => Customer::class,
             EntityType::Address->value => CustomerAddress::class,
             EntityType::Captain->value => Captain::class,

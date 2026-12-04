@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string $customer_name
  * @property string $customer_mobile
  * @property string $address_text
+ * @property int|null $area_id
  * @property string $body
  * @property string|null $notes
  * @property int $fee
@@ -55,6 +56,16 @@ class Order extends Model
     public function captain(): BelongsTo
     {
         return $this->belongsTo(Captain::class);
+    }
+
+    /**
+     * The address's area when the order was saved (a copy, like address_text).
+     *
+     * @return BelongsTo<Area, $this>
+     */
+    public function area(): BelongsTo
+    {
+        return $this->belongsTo(Area::class);
     }
 
     /**

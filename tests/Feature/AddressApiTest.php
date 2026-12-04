@@ -47,6 +47,7 @@ class AddressApiTest extends TestCase
                 'customer_id' => $this->customer->id,
                 'label' => 'بيت',
                 'text' => 'المزة، جانب الجامع، طابق 3',
+                'area' => null,
                 'is_hidden' => false,
                 'last_used_at' => null,
             ]]);

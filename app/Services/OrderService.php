@@ -95,6 +95,7 @@ class OrderService
                 'customer_name' => $customer->name,
                 'customer_mobile' => $customer->mobile,
                 'address_text' => $address->text,
+                'area_id' => $address->area_id,
                 'body' => $data['body'],
                 'notes' => $data['notes'] ?? null,
                 'fee' => $fee,
@@ -260,6 +261,7 @@ class OrderService
             if ($address !== null) {
                 // A copy: editing the address later never changes this order.
                 $changes['address_text'] = $address->text;
+                $changes['area_id'] = $address->area_id;
             }
 
             $locked->forceFill($changes)->save();

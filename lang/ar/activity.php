@@ -19,6 +19,7 @@ return [
         'customer_mobile' => 'موبايل الزبون',
         'address_id' => 'العنوان',
         'address_text' => 'نص العنوان',
+        'area_id' => 'المنطقة',
         'body' => 'نص الطلب',
         'notes' => 'الملاحظات',
         'fee' => 'الأجرة',

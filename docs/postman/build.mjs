@@ -319,6 +319,36 @@ const settings = folder('الإعدادات', [
             pm.test('inactive', () => pm.expect(pm.response.json().data.is_active).to.equal(false));
         },
     }),
+
+    api('إضافة منطقة', 'POST', '/api/v1/areas', {
+        auth: bearer('admin_token'),
+        description: 'الاسم لا يتكرر (422). المنطقة تُختار لكل عنوان، وعليها تُحسب إحصائية المناطق.',
+        body: { name: 'المزة {{$timestamp}}' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.test('active', () => pm.expect(pm.response.json().data.is_active).to.equal(true));
+            pm.environment.set('area_id', pm.response.json().data.id);
+        },
+    }),
+
+    api('المناطق', 'GET', '/api/v1/areas', {
+        description: 'الفعّالة فقط افتراضيًا (قائمة الاختيار)، بترتيب الاسم. active_only=false للمدير يعرض الموقوفة أيضًا.',
+        query: [{ key: 'active_only', value: 'true' }],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('has the new area', () => pm.expect(pm.response.json().data.map((area) => area.id)).to.include(pm.environment.get('area_id')));
+        },
+    }),
+
+    api('تعديل منطقة أو تفعيلها/إيقافها', 'PUT', '/api/v1/areas/{{area_id}}', {
+        auth: bearer('admin_token'),
+        description: 'لا حذف: is_active=false يخفيها من قائمة الاختيار ويبقيها على العناوين والطلبات القديمة.',
+        body: { name: 'المزة {{$timestamp}}', is_active: true },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('still active', () => pm.expect(pm.response.json().data.is_active).to.equal(true));
+        },
+    }),
 ]);
 
 const customers = folder('الزبائن', [
@@ -363,10 +393,12 @@ const customers = folder('الزبائن', [
     }),
 
     api('إضافة عنوان للزبون', 'POST', '/api/v1/customers/{{customer_id}}/addresses', {
-        body: { label: 'بيت', text: 'المزة، جانب الجامع الكبير، بناية 4، طابق 3' },
+        description: 'area_id منطقة فعّالة من GET /areas (اختياري).',
+        body: { label: 'بيت', text: 'المزة، جانب الجامع الكبير، بناية 4، طابق 3', area_id: '{{area_id}}' },
         test() {
             pm.test('status 201', () => pm.response.to.have.status(201));
             pm.test('visible', () => pm.expect(pm.response.json().data.is_hidden).to.equal(false));
+            pm.test('in the area', () => pm.expect(pm.response.json().data.area.id).to.equal(pm.environment.get('area_id')));
             pm.environment.set('address_id', pm.response.json().data.id);
         },
     }),
@@ -486,7 +518,7 @@ const captains = folder('الكباتن', [
 const orders = folder('الطلبات', [
     api('إضافة عنوان للزبون', 'POST', '/api/v1/customers/{{customer_id}}/addresses', {
         description: 'عنوان ظاهر للطلب (عنوان فولدر الزبائن أُخفي هناك).',
-        body: { label: 'شغل', text: 'الشعلان، بناية 2، طابق 1' },
+        body: { label: 'شغل', text: 'الشعلان، بناية 2، طابق 1', area_id: '{{area_id}}' },
         test() {
             pm.test('status 201', () => pm.response.to.have.status(201));
             pm.environment.set('order_address_id', pm.response.json().data.id);
@@ -1075,7 +1107,7 @@ const collection = {
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
-const saved = ['me_id', 'user_id', 'cancel_reason_id', 'active_cancel_reason_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_number', 'order_updated_at', 'order_customer_id', 'order_address_id', 'captain2_id', 'captain2_mobile'];
+const saved = ['me_id', 'user_id', 'cancel_reason_id', 'active_cancel_reason_id', 'area_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_number', 'order_updated_at', 'order_customer_id', 'order_address_id', 'captain2_id', 'captain2_mobile'];
 
 function environment(id, name, baseUrl) {
     return {

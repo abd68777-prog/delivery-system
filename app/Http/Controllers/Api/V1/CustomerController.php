@@ -133,8 +133,8 @@ class CustomerController extends Controller
     private function withAddresses(Customer $customer, bool $withHidden = false): Customer
     {
         $addresses = $withHidden
-            ? $customer->addresses()->byLastUse()->get()
-            : $customer->visibleAddresses()->get();
+            ? $customer->addresses()->with('area')->byLastUse()->get()
+            : $customer->visibleAddresses()->with('area')->get();
 
         return $customer->setRelation('addresses', $addresses);
     }

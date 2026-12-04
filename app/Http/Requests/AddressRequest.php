@@ -3,11 +3,13 @@
 namespace App\Http\Requests;
 
 use App\Enums\Permission;
+use App\Models\Area;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
- * Add or edit an address (openapi: AddressInput): free text, required, and an
- * optional label (home, work...).
+ * Add or edit an address (openapi: AddressInput): free text, required, an
+ * optional label (home, work...) and an optional active area.
  */
 class AddressRequest extends FormRequest
 {
@@ -24,6 +26,7 @@ class AddressRequest extends FormRequest
         return [
             'text' => ['required', 'string', 'max:500'],
             'label' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'area_id' => ['sometimes', 'nullable', 'integer', Rule::exists(Area::class, 'id')->where('is_active', true)],
         ];
     }
 
@@ -38,11 +41,11 @@ class AddressRequest extends FormRequest
     }
 
     /**
-     * @return array{text: string, label?: string|null}
+     * @return array{text: string, label?: string|null, area_id?: int|null}
      */
     public function address(): array
     {
-        /** @var array{text: string, label?: string|null} $values */
+        /** @var array{text: string, label?: string|null, area_id?: int|null} $values */
         $values = $this->validated();
 
         return $values;

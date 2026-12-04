@@ -21,6 +21,7 @@ class AddressResource extends JsonResource
             'customer_id' => $this->customer_id,
             'label' => $this->label,
             'text' => $this->text,
+            'area' => $this->area === null ? null : ['id' => $this->area->id, 'name' => $this->area->name],
             'is_hidden' => $this->is_hidden,
             'last_used_at' => $this->last_used_at,
         ];

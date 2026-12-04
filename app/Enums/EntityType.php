@@ -18,5 +18,6 @@ enum EntityType: string
     case Payment = 'payment';
     case Settings = 'settings';
     case CancelReason = 'cancel_reason';
+    case Area = 'area';
     case User = 'user';
 }

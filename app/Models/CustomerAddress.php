@@ -18,10 +18,11 @@ use Illuminate\Support\Carbon;
  * @property int $customer_id
  * @property string|null $label
  * @property string $text
+ * @property int|null $area_id
  * @property bool $is_hidden
  * @property Carbon|null $last_used_at
  */
-#[Fillable(['customer_id', 'label', 'text', 'is_hidden', 'last_used_at'])]
+#[Fillable(['customer_id', 'label', 'text', 'area_id', 'is_hidden', 'last_used_at'])]
 class CustomerAddress extends Model
 {
     /** @use HasFactory<CustomerAddressFactory> */
@@ -40,6 +41,14 @@ class CustomerAddress extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * @return BelongsTo<Area, $this>
+     */
+    public function area(): BelongsTo
+    {
+        return $this->belongsTo(Area::class);
     }
 
     /**

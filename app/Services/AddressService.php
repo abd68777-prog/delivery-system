@@ -17,7 +17,7 @@ class AddressService
     public function __construct(private readonly ActivityLogger $logger) {}
 
     /**
-     * @param  array{text: string, label?: string|null}  $data
+     * @param  array{text: string, label?: string|null, area_id?: int|null}  $data
      */
     public function create(Customer $customer, array $data): CustomerAddress
     {
@@ -30,7 +30,7 @@ class AddressService
     }
 
     /**
-     * @param  array{text: string, label?: string|null}  $data
+     * @param  array{text: string, label?: string|null, area_id?: int|null}  $data
      */
     public function update(CustomerAddress $address, array $data): CustomerAddress
     {
