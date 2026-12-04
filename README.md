@@ -186,6 +186,8 @@ vendor/bin/pint                                # التنسيق
 vendor/bin/phpstan analyse --memory-limit=1G   # التحليل الثابت (Larastan)
 ```
 
+> لا تشغّل `config:cache` ولا `optimize` بخدمة `dev`: بيكتب `bootstrap/cache/config.php` بالمجلد، فالاختبارات بتتجاهل `phpunit.xml` وبتقرا `delivery` وبترفض تشتغل. الحل: `docker compose run --rm dev php artisan config:clear`.
+
 > إذا كان volume تبع MySQL قديم (قبل ما ينضاف `docker/mysql/init`)، أنشئ قاعدة الاختبار مرة وحدة:
 > ```bash
 > docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < docker/mysql/init/01-testing-database.sql

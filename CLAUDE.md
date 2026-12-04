@@ -72,6 +72,8 @@ vendor/bin/phpstan analyse --memory-limit=1G     # التحليل الثابت (
 
 قبل إنهاء أي مهمة يجب أن تنجح الثلاثة.
 
+لا `config:cache` ولا `optimize` داخل `dev`: المجلد مربوط، فيُكتب `bootstrap/cache/config.php` ويتجاهل Laravel معه `phpunit.xml` (الاختبارات تقرأ `delivery`). إن وُجد: `docker compose run --rm dev php artisan config:clear`. حارس القاعدة في `TestCase::createApplication()` قبل `RefreshDatabase`، لا في `setUp()`.
+
 الخدمات (`app` و`queue` و`reverb` و`scheduler`) تشغّل الكود المبني في الـ image بلا ربط للمجلد، مع config cache وopcache بلا فحص ملفات (ربط المجلد على Windows جعل كل طلب 0.15–5 ثوانٍ). أي تعديل على الكود يظهر في الخادم (وفي Newman) بعد `docker compose up -d --build` فقط.
 
 ## أسلوب الكود

@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Models\ActivityLog;
+use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Testing\TestResponse;
@@ -19,9 +20,21 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
-        $this->refuseNonTestingDatabase();
-
         $this->requireActivityFieldNames();
+    }
+
+    /**
+     * The database check runs here, before setUp() starts the traits:
+     * RefreshDatabase runs migrate:fresh in setUpTraits(), so a check in
+     * setUp() would come after the real database is already wiped.
+     */
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+
+        $this->refuseNonTestingDatabase($app);
+
+        return $app;
     }
 
     /**
@@ -62,21 +75,29 @@ abstract class TestCase extends BaseTestCase
 
     /**
      * Tests refresh the database. Never let them run against a real one
-     * (e.g. when the container's env vars override phpunit.xml).
+     * (e.g. a cached config in bootstrap/cache, or container env vars that
+     * override phpunit.xml).
      */
-    private function refuseNonTestingDatabase(): void
+    private function refuseNonTestingDatabase(Application $app): void
     {
-        $connection = config('database.default');
-        $database = (string) config("database.connections.{$connection}.database");
+        $config = $app->make('config');
+        $connection = $config->get('database.default');
+        $database = (string) $config->get("database.connections.{$connection}.database");
 
         if ($connection === 'sqlite' && $database === ':memory:') {
             return;
         }
 
-        if (! str_ends_with($database, '_testing')) {
-            throw new RuntimeException(
-                "Refusing to run tests on database [{$database}]: its name must end with \"_testing\"."
-            );
+        if (str_ends_with($database, '_testing')) {
+            return;
         }
+
+        $fix = $app->configurationIsCached()
+            ? 'The config is cached in bootstrap/cache/config.php, so phpunit.xml is ignored: run "php artisan config:clear" first.'
+            : 'Set DB_DATABASE to a *_testing database (phpunit.xml).';
+
+        throw new RuntimeException(
+            "Refusing to run tests on database [{$database}]: its name must end with \"_testing\". {$fix}"
+        );
     }
 }
