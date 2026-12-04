@@ -21,7 +21,8 @@ class AbsenceResource extends JsonResource
             'captain_id' => $this->captain_id,
             'work_day' => $this->work_day->toDateString(),
             'note' => $this->note,
-            'recorded_by' => $this->recordedBy === null ? null : [
+            // recorded_by is NOT NULL with a foreign key: always a user.
+            'recorded_by' => [
                 'id' => $this->recordedBy->id,
                 'name' => $this->recordedBy->name,
             ],

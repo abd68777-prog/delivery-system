@@ -57,10 +57,31 @@ class ActivityLogApiTest extends TestCase
                     'event' => 'updated',
                     'before' => ['fee' => 150],
                     'after' => ['fee' => 200],
+                    'changes' => [['field' => 'fee', 'label' => 'الأجرة', 'before' => 150, 'after' => 200]],
                     'user' => ['id' => $this->staff->id, 'name' => 'الموظف'],
                     'created_at' => '2026-12-01T10:00:00+03:00',
                 ]],
                 'meta' => ['current_page' => 1, 'per_page' => 25, 'total' => 1, 'last_page' => 1],
+            ]);
+    }
+
+    #[Test]
+    public function each_change_has_an_arabic_label_and_a_field_on_one_side_only_is_null_on_the_other(): void
+    {
+        $this->logAt('2026-12-01 10:00:00', [
+            'entity_type' => EntityType::Settings,
+            'entity_id' => null,
+            'event' => ActivityEvent::Updated,
+            'before' => ['default_fee' => 150],
+            'after' => ['default_fee' => 200, 'office_logo_path' => 'logo/a.png'],
+        ]);
+
+        $this->actingAsClerkUser($this->admin)
+            ->getJson('/api/v1/activity-logs')
+            ->assertOk()
+            ->assertJsonPath('data.0.changes', [
+                ['field' => 'default_fee', 'label' => 'الأجرة الافتراضية', 'before' => 150, 'after' => 200],
+                ['field' => 'office_logo_path', 'label' => 'شعار المكتب', 'before' => null, 'after' => 'logo/a.png'],
             ]);
     }
 

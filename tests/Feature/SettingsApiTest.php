@@ -153,6 +153,12 @@ class SettingsApiTest extends TestCase
         $this->assertNotNull($path);
         Storage::disk('public')->assertExists($path);
         $response->assertJsonPath('data.office_logo_url', Storage::disk('public')->url($path));
+        $this->assertMatchesOpenApi($response); // multipart: not through json()
+
+        // Staff see it too, for the sidebar and the sign-in screen.
+        $this->actingAsClerkUser($this->staff)
+            ->getJson('/api/v1/settings/public')
+            ->assertJsonPath('data.office_logo_url', Storage::disk('public')->url($path));
 
         $log = ActivityLog::query()->sole();
         $this->assertSame(['office_logo_path' => $path], $log->after);
@@ -204,6 +210,7 @@ class SettingsApiTest extends TestCase
                 ->assertOk()
                 ->assertExactJson(['data' => [
                     'office_name' => null,
+                    'office_logo_url' => null,
                     'default_fee' => 150,
                     'max_open_orders_per_captain' => 2,
                     'work_day_start' => '06:00',

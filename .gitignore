@@ -34,3 +34,6 @@ Thumbs.db
 
 # Requirements document (kept locally, not in the repo)
 /docs/*SRS*.pdf
+
+# Requests from the frontend team (kept locally, sent back to them by hand)
+/docs/BACKEND_REQUESTS.md

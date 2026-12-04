@@ -253,10 +253,11 @@ const users = folder('المستخدمون', [
 
 const settings = folder('الإعدادات', [
     api('الإعدادات التشغيلية اللازمة للدورين', 'GET', '/api/v1/settings/public', {
-        description: 'للمدير والموظف: الأجرة الافتراضية والمدد والصوت واسم المكتب، دون الحصة.',
+        description: 'للمدير والموظف: الأجرة الافتراضية والمدد والصوت واسم المكتب وشعاره، دون الحصة.',
         test() {
             pm.test('status 200', () => pm.response.to.have.status(200));
             pm.test('no office share', () => pm.expect(pm.response.json().data).to.not.have.property('default_office_share'));
+            pm.test('the office logo for every role', () => pm.expect(pm.response.json().data).to.have.property('office_logo_url'));
         },
     }),
 
@@ -555,6 +556,18 @@ const orders = folder('الطلبات', [
         },
     }),
 
+    api('حالة لوحة التشغيل كاملة في طلب واحد', 'GET', '/api/v1/dashboard', {
+        description: 'اللوحة الرئيسية: قائمة الانتظار (الأقدم أولًا)، والكباتن (متاحون بالدور، مشغولون، غائبون)، وعدادات يوم العمل من 06:00. هو نفسه الاستدعاء كل 30 ثانية عند انقطاع التحديث اللحظي.',
+        test() {
+            const board = pm.response.json().data;
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('the new order is in the queue', () => pm.expect(board.queue.map((o) => o.id)).to.include(Number(pm.environment.get('order_id'))));
+            pm.test('captains grouped', () => pm.expect(board.captains).to.have.all.keys('available', 'busy', 'absent'));
+            pm.test('counts for every status', () => pm.expect(board.today_counts).to.have.all.keys('NEW', 'CAPTAIN_WITH', 'DELIVERED', 'CANCELLED'));
+            pm.test('no balance on the board', () => pm.expect(board.captains.available.every((c) => !('balance' in c))).to.be.true);
+        },
+    }),
+
     api('إسناد كابتن لطلب في قائمة الانتظار (NEW → CAPTAIN_WITH)', 'POST', '/api/v1/orders/{{order_id}}/assign', {
         description: 'الكابتن المشغول يحتاج confirm_busy=true. الممتلئ 409 CAPTAIN_LIMIT_REACHED، والطلب يبقى في الانتظار.',
         body: { captain_id: '{{captain_id}}', confirm_busy: true },
@@ -837,6 +850,10 @@ const activityLogs = folder('سجل العمليات', [
             const body = pm.response.json();
             pm.test('paginated', () => pm.expect(body.meta).to.include.keys('current_page', 'per_page', 'total', 'last_page'));
             pm.test('times have the office offset', () => body.data.forEach((line) => pm.expect(line.created_at).to.match(/[+-]\d{2}:\d{2}$/)));
+            pm.test('each change has an Arabic label', () => body.data.forEach((line) => line.changes.forEach((change) => {
+                pm.expect(change).to.have.all.keys('field', 'label', 'before', 'after');
+                pm.expect(change.label).to.match(/[؀-ۿ]/);
+            })));
         },
     }),
 ]);

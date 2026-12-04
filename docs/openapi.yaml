@@ -84,9 +84,11 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: object
+                    required: [status, server_time]
                     properties:
                       status: { type: string, example: ok }
                       server_time: { $ref: '#/components/schemas/DateTime' }
@@ -115,9 +117,11 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: object
+                    required: [orders, customers]
                     properties:
                       orders:
                         type: array
@@ -201,8 +205,10 @@ paths:
       tags: [اللوحة الرئيسية]
       summary: حالة لوحة التشغيل كاملة في طلب واحد
       description: |
-        قائمة الانتظار، ولوحة الكباتن، وعدادات طلبات يوم العمل الحالي.
+        قائمة الانتظار، ولوحة الكباتن، وعدادات طلبات يوم العمل الحالي، للدورين.
         هو نفسه ما يُستدعى كل 30 ثانية عند انقطاع التحديث اللحظي.
+        لا كاش: يعكس الحالة لحظة الطلب، بعدد ثابت من الاستعلامات مهما كبرت البيانات.
+        الكباتن الموقوفون لا يظهرون، ولا رصيد فيها (حتى للمدير).
       operationId: getDashboard
       responses:
         '200':
@@ -211,6 +217,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/Dashboard' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -238,6 +245,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data, meta]
                 properties:
                   data:
                     type: array
@@ -262,6 +270,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CustomerDetail' }
         '409':
@@ -295,6 +304,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CustomerDetail' }
         '404':
@@ -328,6 +338,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CustomerDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -350,6 +361,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CustomerDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -377,6 +389,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/Address' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -402,6 +415,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/Address' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -424,6 +438,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/Address' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -452,6 +467,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: array
@@ -475,6 +491,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainWithStatus' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -503,6 +520,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: array
@@ -524,6 +542,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -545,6 +564,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainWithStatus' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -570,6 +590,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainWithStatus' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -597,6 +618,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainWithStatus' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -628,6 +650,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainWithStatus' }
         '409':
@@ -660,6 +683,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainWithStatus' }
         '409':
@@ -714,6 +738,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data, meta]
                 properties:
                   data:
                     type: array
@@ -751,6 +776,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '200':
@@ -759,6 +785,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -783,6 +810,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -812,10 +840,12 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data, meta]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
                   meta:
                     type: object
+                    required: [needs_reprint]
                     properties:
                       needs_reprint: { type: boolean }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -870,6 +900,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -919,6 +950,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -947,6 +979,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -968,6 +1001,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -991,6 +1025,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1025,6 +1060,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1052,6 +1088,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/OrderDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1080,6 +1117,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/Invoice' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1113,6 +1151,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/InvoicePrint' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1139,6 +1178,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: array
@@ -1163,6 +1203,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainAccountDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1208,6 +1249,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainAccountDetail' }
         '200':
@@ -1216,6 +1258,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainAccountDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1262,6 +1305,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CaptainAccountDetail' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1299,9 +1343,11 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: object
+                    required: [rows, totals]
                     properties:
                       rows:
                         type: array
@@ -1325,14 +1371,17 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: object
+                    required: [rows, total]
                     properties:
                       rows:
                         type: array
                         items:
                           type: object
+                          required: [cancel_reason, count]
                           properties:
                             cancel_reason: { $ref: '#/components/schemas/CancelReason' }
                             count: { type: integer }
@@ -1356,11 +1405,13 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: array
                     items:
                       type: object
+                      required: [captain, absent_days, absences]
                       properties:
                         captain: { $ref: '#/components/schemas/CaptainRef' }
                         absent_days: { type: integer }
@@ -1387,9 +1438,11 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: object
+                    required: [rows, total_active]
                     properties:
                       rows:
                         type: array
@@ -1433,6 +1486,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/Settings' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1457,6 +1511,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/Settings' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1485,6 +1540,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/Settings' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1503,6 +1559,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/PublicSettings' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1526,6 +1583,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: array
@@ -1548,6 +1606,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CancelReason' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1579,6 +1638,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/CancelReason' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1599,6 +1659,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data:
                     type: array
@@ -1621,6 +1682,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/User' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1649,6 +1711,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/User' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1674,6 +1737,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/User' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1694,6 +1758,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/User' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1733,6 +1798,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data, meta]
                 properties:
                   data:
                     type: array
@@ -1929,6 +1995,7 @@ components:
       example: '2026-11-30T14:30:00+03:00'
     PaginationMeta:
       type: object
+      required: [current_page, per_page, total, last_page]
       properties:
         current_page: { type: integer }
         per_page: { type: integer }
@@ -1997,6 +2064,7 @@ components:
       description: admin = المدير، staff = الموظف
     User:
       type: object
+      required: [id, name, email, role, is_active, has_signed_in, created_at]
       properties:
         id: { type: integer }
         name: { type: [string, 'null'], description: يُملأ من Clerk عند أول دخول إن كان فارغًا }
@@ -2060,6 +2128,7 @@ components:
     # ─── الزبائن ───
     Customer:
       type: object
+      required: [id, name, mobile, orders_count, created_at]
       properties:
         id: { type: integer }
         name: { type: string, example: أبو أحمد }
@@ -2070,6 +2139,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Customer'
         - type: object
+          required: [addresses]
           properties:
             addresses:
               type: array
@@ -2083,6 +2153,7 @@ components:
         mobile: { type: string, description: 'أي صيغة؛ تُوحَّد إلى 09…', example: '00963944123456' }
     Address:
       type: object
+      required: [id, customer_id, label, text, is_hidden, last_used_at]
       properties:
         id: { type: integer }
         customer_id: { type: integer }
@@ -2108,6 +2179,7 @@ components:
         full = بلغ الحد؛ absent = غائب في يوم العمل الحالي؛ inactive = موقوف.
     CaptainRef:
       type: object
+      required: [id, name, mobile]
       properties:
         id: { type: integer }
         name: { type: string, example: أحمد }
@@ -2116,6 +2188,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/CaptainRef'
         - type: object
+          required: [notes, is_active, last_freed_at, whatsapp_url]
           properties:
             notes: { type: [string, 'null'] }
             is_active: { type: boolean }
@@ -2125,6 +2198,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Captain'
         - type: object
+          required: [status, open_orders_count, selectable, queue_position, waiting_since, current_orders, absence]
           properties:
             status: { $ref: '#/components/schemas/CaptainStatus' }
             open_orders_count: { type: integer }
@@ -2136,6 +2210,7 @@ components:
               description: طلباته المفتوحة (لرسالة تأكيد الكابتن المشغول)
               items:
                 type: object
+                required: [id, number, address_text, assigned_at, late_minutes, is_late]
                 properties:
                   id: { type: integer }
                   number: { type: integer }
@@ -2153,6 +2228,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/CaptainWithStatus'
         - type: object
+          required: [open_orders, absences]
           properties:
             open_orders:
               type: array
@@ -2169,6 +2245,7 @@ components:
         notes: { type: [string, 'null'], maxLength: 500 }
     Absence:
       type: object
+      required: [id, captain_id, work_day, note, recorded_by, recorded_at, returned_at]
       properties:
         id: { type: integer }
         captain_id: { type: integer }
@@ -2179,9 +2256,10 @@ components:
         returned_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: وقت عودته إن حضر }
     UserRef:
       type: object
+      required: [id, name]
       properties:
         id: { type: integer }
-        name: { type: string }
+        name: { type: [string, 'null'], description: null لمستخدم أُضيف بالإيميل ولم يصل اسمه من Clerk بعد }
 
     # ─── الطلبات ───
     OrderStatus:
@@ -2196,6 +2274,7 @@ components:
       description: طريقة تسليم الفاتورة للكابتن
     OrderListItem:
       type: object
+      required: [id, number, status, customer_id, customer_name, customer_mobile, address_text, body_excerpt, fee, fee_modified, share_modified, captain, delivery_method, created_at, assigned_at, closed_at, alerts]
       properties:
         id: { type: integer }
         number: { type: integer, example: 1024 }
@@ -2217,6 +2296,7 @@ components:
     OrderAlerts:
       type: object
       description: §6 — محسوبة من ساعة الخادم ومدد الإعدادات
+      required: [waiting_minutes, is_waiting_alert, late_minutes, is_late]
       properties:
         waiting_minutes: { type: [integer, 'null'], description: لطلب NEW منذ نزوله للانتظار }
         is_waiting_alert: { type: boolean, description: تجاوز مدة «ينتظر كابتنًا» (برتقالي) }
@@ -2226,6 +2306,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/OrderListItem'
         - type: object
+          required: [body, notes, address_id, is_locked, locked_by_payment_id, cancel_reason, cancel_note, created_by, status_history, prints, actions, updated_at]
           properties:
             body: { type: string, example: "- 2 كيلو بندورة\n- ربطة خبز" }
             notes: { type: [string, 'null'] }
@@ -2250,6 +2331,7 @@ components:
     OrderActions:
       type: object
       description: الأزرار المسموحة الآن حسب الحالة والدور (شاشة 05). ما ليس مسموحًا لا يُعرض.
+      required: [assign, reassign, unassign, deliver, edit, edit_fee, edit_share, print, download_pdf, whatsapp_captain, cancel, reopen]
       properties:
         assign: { type: boolean }
         reassign: { type: boolean }
@@ -2265,6 +2347,7 @@ components:
         reopen: { type: boolean }
     StatusHistoryItem:
       type: object
+      required: [event, from_status, to_status, captain, user, at]
       properties:
         event:
           type: string
@@ -2316,6 +2399,7 @@ components:
       enum: [print, pdf]
     InvoicePrint:
       type: object
+      required: [id, order_id, type, user, is_duplicate, printed_at]
       properties:
         id: { type: integer }
         order_id: { type: integer }
@@ -2325,12 +2409,14 @@ components:
         printed_at: { $ref: '#/components/schemas/DateTime' }
     Invoice:
       type: object
+      required: [office, order_number, created_at, customer_name, customer_mobile, address_text, body, notes, fee, fee_old_currency, captain_name, is_duplicate, whatsapp_url]
       properties:
         office:
           type: object
+          required: [name, phone, logo_url]
           properties:
-            name: { type: string }
-            phone: { type: string }
+            name: { type: [string, 'null'], description: null إن لم يُضبط اسم المكتب في الإعدادات }
+            phone: { type: [string, 'null'] }
             logo_url: { type: [string, 'null'] }
         order_number: { type: integer, example: 1024 }
         created_at: { $ref: '#/components/schemas/DateTime' }
@@ -2354,6 +2440,7 @@ components:
     # ─── المحاسبة ───
     CaptainAccountSummary:
       type: object
+      required: [captain, is_active, total_due, total_paid, balance, delivered_orders_count]
       properties:
         captain: { $ref: '#/components/schemas/CaptainRef' }
         is_active: { type: boolean }
@@ -2365,6 +2452,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/CaptainAccountSummary'
         - type: object
+          required: [suggested_payment, payments]
           properties:
             suggested_payment:
               $ref: '#/components/schemas/Money'
@@ -2374,6 +2462,7 @@ components:
               items: { $ref: '#/components/schemas/Payment' }
     Payment:
       type: object
+      required: [id, captain, amount, received_by, note, paid_at, locked_orders_count, is_cancelled, cancel_reason, cancelled_by, cancelled_at]
       properties:
         id: { type: integer }
         captain: { $ref: '#/components/schemas/CaptainRef' }
@@ -2390,6 +2479,7 @@ components:
     # ─── التقارير ───
     OrdersReportRow:
       type: object
+      required: [captain, orders_count, fees_total, office_share_total]
       properties:
         captain: { $ref: '#/components/schemas/CaptainRef' }
         orders_count: { type: integer, description: الطلبات «تم التوصيل» في الفترة }
@@ -2397,6 +2487,7 @@ components:
         office_share_total: { $ref: '#/components/schemas/Money' }
     OrdersReportTotals:
       type: object
+      required: [orders_count, fees_total, office_share_total]
       properties:
         orders_count: { type: integer }
         fees_total: { $ref: '#/components/schemas/Money' }
@@ -2405,6 +2496,7 @@ components:
     # ─── الإعدادات ───
     Settings:
       type: object
+      required: [office_name, office_phone, office_logo_url, default_fee, default_office_share, max_open_orders_per_captain, work_day_start, invoice_show_old_currency, alert_sound_enabled, waiting_alert_minutes, late_alert_minutes, updated_by, updated_at]
       properties:
         office_name: { type: [string, 'null'] }
         office_phone: { type: [string, 'null'] }
@@ -2439,8 +2531,10 @@ components:
         late_alert_minutes: { type: integer, minimum: 1, maximum: 1440 }
     PublicSettings:
       type: object
+      required: [office_name, office_logo_url, default_fee, max_open_orders_per_captain, work_day_start, alert_sound_enabled, waiting_alert_minutes, late_alert_minutes]
       properties:
         office_name: { type: [string, 'null'] }
+        office_logo_url: { type: [string, 'null'], description: رابط شعار المكتب للدورين؛ null = الشعار الافتراضي }
         default_fee: { $ref: '#/components/schemas/Money' }
         max_open_orders_per_captain: { type: integer }
         work_day_start: { type: string }
@@ -2449,6 +2543,7 @@ components:
         late_alert_minutes: { type: integer }
     CancelReason:
       type: object
+      required: [id, text, is_active]
       properties:
         id: { type: integer }
         text: { type: string, example: الزبون ألغى }
@@ -2463,6 +2558,7 @@ components:
     # ─── اللوحة الرئيسية ───
     Dashboard:
       type: object
+      required: [server_time, work_day, queue, captains, today_counts]
       properties:
         server_time: { $ref: '#/components/schemas/DateTime' }
         work_day: { type: string, format: date }
@@ -2472,6 +2568,7 @@ components:
           items: { $ref: '#/components/schemas/OrderListItem' }
         captains:
           type: object
+          required: [available, busy, absent]
           properties:
             available:
               type: array
@@ -2479,14 +2576,15 @@ components:
               items: { $ref: '#/components/schemas/CaptainWithStatus' }
             busy:
               type: array
-              description: المشغولون والممتلئون مع عدد طلباتهم وتأخرهم
+              description: المشغولون والممتلئون (الأقل طلبات أولًا) مع طلباتهم وتأخرها (current_orders)
               items: { $ref: '#/components/schemas/CaptainWithStatus' }
             absent:
               type: array
               items: { $ref: '#/components/schemas/CaptainWithStatus' }
         today_counts:
           type: object
-          description: طلبات يوم العمل الحالي حسب الحالة
+          description: الطلبات المُنشأة في يوم العمل الحالي (من work_day_start، 06:00، لا منتصف الليل) حسب حالتها الآن
+          required: [NEW, CAPTAIN_WITH, DELIVERED, CANCELLED]
           properties:
             NEW: { type: integer }
             CAPTAIN_WITH: { type: integer }
@@ -2517,8 +2615,17 @@ components:
         - present
         - deactivated
         - activated
+    ActivityChange:
+      type: object
+      required: [field, label, before, after]
+      properties:
+        field: { type: string, example: default_fee }
+        label: { type: string, example: الأجرة الافتراضية }
+        before: { description: القيمة قبل؛ null إن لم تكن موجودة }
+        after: { description: القيمة بعد؛ null إن لم تكن موجودة }
     ActivityLog:
       type: object
+      required: [id, entity_type, entity_id, order_number, event, before, after, changes, user, created_at]
       properties:
         id: { type: integer }
         entity_type: { $ref: '#/components/schemas/EntityType' }
@@ -2527,6 +2634,12 @@ components:
         event: { $ref: '#/components/schemas/ActivityEvent' }
         before: { type: [object, 'null'], additionalProperties: true, description: الحقول المتغيّرة قبل }
         after: { type: [object, 'null'], additionalProperties: true, description: الحقول المتغيّرة بعد }
+        changes:
+          type: array
+          description: |
+            الحقول نفسها من before وafter مع اسم عربي لكل حقل، للعرض مباشرة.
+            القيم خام كما في before/after (أرقام، معرّفات، وقيم enums كما في هذا العقد).
+          items: { $ref: '#/components/schemas/ActivityChange' }
         user:
           description: من نفّذ العملية؛ null لعمليات النظام
           oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }]

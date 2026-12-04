@@ -8,7 +8,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Only what the daily work screens need, for both roles (openapi:
- * PublicSettings). No office share, nothing admin-only.
+ * PublicSettings), including the office name and logo for every screen.
+ * No office share, nothing admin-only.
  *
  * @property SettingsService $resource
  */
@@ -28,6 +29,7 @@ class PublicSettingsResource extends JsonResource
 
         return [
             'office_name' => $settings->officeName(),
+            'office_logo_url' => $settings->officeLogoUrl(),
             'default_fee' => $settings->defaultFee(),
             'max_open_orders_per_captain' => $settings->maxOpenOrdersPerCaptain(),
             'work_day_start' => $settings->workDayStart(),

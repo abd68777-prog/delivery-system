@@ -35,6 +35,9 @@ Laravel 13 REST API لنظام إدارة طلبات التوصيل (DeepCode، 
   - كل رفض عمل يُرمى `throw new ApiException(ErrorCode::X, context: [...])`، وحالة HTTP تأتي من الرمز نفسه (`ErrorCode::status()`: رفض العمل 409).
   - رمز جديد = حالة في `App\Enums\ErrorCode` + رسالة في `lang/ar/errors.php` + سطر في `ErrorCode` بـ `docs/openapi.yaml`. اختبار `ErrorCodeTest` يفشل إن نقص واحد منها.
   - أخطاء التحقق و401 و403 و404 و405 و429 و500 تتحول لنفس الشكل في `bootstrap/app.php`.
+- **العقد ملزم للاستجابات:** كل schema استجابة في `docs/openapi.yaml` لها `required` بكل حقل يُرسل دائمًا (الذي يقبل `null` يبقى مطلوبًا)، وغلاف `data` (و`meta`) مطلوب. الحقل الذي يصل لدور واحد فقط (`balance`، و`office_share` للموظف) يبقى اختياريًا. الواجهة تولّد أنواعها من العقد.
+  - كل `getJson`/`postJson`… في الاختبارات يُفحص تلقائيًا على العقد (`tests/Concerns/ValidatesOpenApiContract.php`): الحقول المطلوبة والأنواع والـ enums، والحالة 2xx يجب أن تكون موثّقة. أي حقل جديد في Resource يُضاف للعقد مع `required`.
+- **سجل العمليات:** كل حقل يُكتب في `before`/`after` له اسم عربي في [lang/ar/activity.php](lang/ar/activity.php) (يُرسل `label` في `changes`)؛ الاختبار الذي يسجّل حقلًا بلا اسم يفشل.
 - لا نص عربي داخل `app` و `config` و `routes` و `bootstrap`؛ اختبار `NoArabicInCodeTest` يتحقق من ذلك.
 - المبالغ في الـ Resources أعداد صحيحة (`int`).
 - كل response يحمل الهيدر `X-Server-Time`.
