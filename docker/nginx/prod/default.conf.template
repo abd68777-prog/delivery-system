@@ -39,8 +39,9 @@ server {
     # running while one of them is being recreated, or before the frontend exists.
     resolver 127.0.0.11 valid=10s ipv6=off;
 
-    # The API, broadcasting auth and the health check: straight to Laravel.
-    location ~ ^/(api|broadcasting)/ {
+    # The API, broadcasting auth and the API documentation (/docs): straight
+    # to Laravel.
+    location ~ ^/(api/|broadcasting/|docs(/|$)) {
         set $php_upstream app:9000;
         fastcgi_pass $php_upstream;
         include fastcgi_params;

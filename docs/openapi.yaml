@@ -27,8 +27,24 @@ info:
       `message` عربية تقول السبب والمطلوب، و`code` ثابت تعتمد عليه الواجهة.
 
     ## التحديث اللحظي (Laravel Reverb)
-    انظر قسم `x-realtime` في آخر الملف للقنوات والأحداث. عند انقطاع الاتصال اللحظي تستدعي الواجهة
-    `GET /dashboard` كل 30 ثانية حتى يعود، ثم تجلب الحالة كاملة (§3.5).
+    قناة واحدة `private-office` للدورين (`Echo.private('office')`)، والمصادقة بتوكن Clerk على `POST /broadcasting/auth`.
+    الأحداث تُبث بعد الـ commit فقط، والحمولة بلا حقول المدير. التفاصيل الكاملة في قسم `x-realtime` آخر الملف.
+
+    | الحدث (`.listen('.اسم')`) | متى | الحمولة |
+    |---|---|---|
+    | `order.created` | طلب جديد | `OrderListItem` |
+    | `order.queued` | طلب دخل قائمة الانتظار (يشغّل الصوت) | `RealtimeOrderQueued` |
+    | `order.updated` | أي تغيير على طلب | `RealtimeOrderUpdated` |
+    | `captain.status_changed` | تغيّرت بطاقة كابتن | `CaptainWithStatus` |
+    | `settings.updated` | تغيّرت الإعدادات | `PublicSettings` |
+
+    عند انقطاع الاتصال اللحظي تستدعي الواجهة `GET /dashboard` كل 30 ثانية حتى يعود، ثم تجلب الحالة كاملة (§3.5).
+    في الإنتاج: `wss://DOMAIN/app/{REVERB_APP_KEY}` على 443.
+
+    ## هذا التوثيق
+    يُعرض على `/docs` من السيرفر نفسه، فيطابق دائمًا الكود الشغّال، والملف الخام على `/docs/openapi.yaml`
+    (لتوليد أنواع TypeScript). زر التجربة يرسل للسيرفر نفسه، ويحتاج توكن Clerk في `Authorization: Bearer`.
+    كل استجابة في الاختبارات تُفحص على هذا الملف، فما فيه ملزم.
   contact:
     name: DeepCode — دمشق، سوريا
 
@@ -39,7 +55,7 @@ servers:
       domain:
         default: example.com
   - url: http://localhost:8000/api/v1
-    description: التطوير المحلي
+    description: التطوير المحلي (المنفذ من `APP_PORT`)
 
 security:
   - bearerAuth: []

@@ -5,6 +5,7 @@
 ---
 
 > **النشر على السيرفر (الإنتاج):** [docs/DEPLOY.md](docs/DEPLOY.md).
+> **توثيق الـ API:** `/docs` على السيرفر (مثل http://localhost:8000/docs)، و**اختبار القبول:** [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
 ## تشغيل المشروع بالدوكر
 

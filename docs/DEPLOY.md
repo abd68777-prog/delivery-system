@@ -9,6 +9,7 @@
 | `https://DOMAIN/` | الواجهة (Next.js، من مستودعها) |
 | `https://DOMAIN/api/v1/` | الـ API (هذا المستودع) |
 | `wss://DOMAIN/app/...` | التحديث اللحظي (Reverb) |
+| `https://DOMAIN/docs` | توثيق الـ API لفريق الواجهة (العقد `docs/openapi.yaml`) |
 
 **الملفات:**
 - `docker-compose.prod.yml`: كل الخدمات.
