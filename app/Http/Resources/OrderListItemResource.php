@@ -44,6 +44,7 @@ class OrderListItemResource extends JsonResource
             'delivery_method' => $this->delivery_method,
             'created_at' => $this->created_at,
             'assigned_at' => $this->assigned_at,
+            'queued_at' => $this->queued_at,
             'closed_at' => $this->closed_at,
             'alerts' => $this->alerts(),
         ];
@@ -57,8 +58,9 @@ class OrderListItemResource extends JsonResource
         $settings = app(SettingsService::class);
         $now = now();
 
+        // Orders made before queued_at existed count from their creation.
         $waiting = $this->status === OrderStatus::New
-            ? (int) $this->created_at->diffInMinutes($now, true)
+            ? (int) ($this->queued_at ?? $this->created_at)->diffInMinutes($now, true)
             : null;
 
         $withCaptain = $this->status === OrderStatus::CaptainWith && $this->assigned_at !== null

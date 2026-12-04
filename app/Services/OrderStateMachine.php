@@ -59,6 +59,7 @@ class OrderStateMachine
                 'status' => $transition->to(),
                 'captain_id' => $captain?->id,
                 'assigned_at' => $captain === null ? null : now(),
+                'queued_at' => $captain === null ? now() : null,
             ])->save();
 
             $this->logger->logCreated($order->refresh());
@@ -240,7 +241,8 @@ class OrderStateMachine
                 'captain_id' => $captain->id ?? throw new LogicException('Transition '.$transition->number().' needs a captain.'),
                 'assigned_at' => now(),
             ],
-            OrderTransition::Unassign => ['captain_id' => null, 'assigned_at' => null],
+            // Back to the queue: the waiting alert counts from now.
+            OrderTransition::Unassign => ['captain_id' => null, 'assigned_at' => null, 'queued_at' => now()],
             OrderTransition::Deliver, OrderTransition::Cancel => ['closed_at' => now()],
             // Back with the same captain, counted as with them from now.
             OrderTransition::Reopen => ['closed_at' => null, 'assigned_at' => now()],

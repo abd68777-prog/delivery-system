@@ -2347,8 +2347,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('waiting again', () => pm.expect(pm.response.json().data.status).to.equal('NEW'));",
-                  "pm.environment.set('order_updated_at', pm.response.json().data.updated_at);"
+                  "const order = pm.response.json().data;",
+                  "pm.test('waiting again', () => pm.expect(order.status).to.equal('NEW'));",
+                  "pm.test('the waiting alert counts from now (queued_at)', () => {",
+                  "    pm.expect(order.queued_at).to.be.a('string');",
+                  "    pm.expect(order.alerts.waiting_minutes).to.equal(0);",
+                  "    pm.expect(order.alerts.is_waiting_alert).to.equal(false);",
+                  "});",
+                  "pm.environment.set('order_updated_at', order.updated_at);"
                 ]
               }
             }

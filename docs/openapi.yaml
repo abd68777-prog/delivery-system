@@ -2282,7 +2282,7 @@ components:
       description: طريقة تسليم الفاتورة للكابتن
     OrderListItem:
       type: object
-      required: [id, number, status, customer_id, customer_name, customer_mobile, address_text, body_excerpt, fee, fee_modified, share_modified, captain, delivery_method, created_at, assigned_at, closed_at, alerts]
+      required: [id, number, status, customer_id, customer_name, customer_mobile, address_text, body_excerpt, fee, fee_modified, share_modified, captain, delivery_method, created_at, assigned_at, queued_at, closed_at, alerts]
       properties:
         id: { type: integer }
         number: { type: integer, example: 1024 }
@@ -2299,11 +2299,25 @@ components:
         delivery_method: { $ref: '#/components/schemas/DeliveryMethod' }
         created_at: { $ref: '#/components/schemas/DateTime' }
         assigned_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        queued_at:
+          oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }]
+          description: |
+            آخر نزول للطلب إلى قائمة الانتظار: لحظة إنشائه بلا كابتن، أو لحظة سحبه من الكابتن.
+            منه يُحسب «ينتظر كابتنًا». null لطلب أُنشئ مع كابتن ولم يُسحب، ولطلبات ما قبل هذا الحقل (تُحسب من `created_at`).
+            ترتيب قائمة الانتظار يبقى بـ `created_at` (الأقدم أولًا)، فالطلب المسحوب يعود لمكانه.
         closed_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
         alerts: { $ref: '#/components/schemas/OrderAlerts' }
     OrderAlerts:
       type: object
-      description: §6 — محسوبة من ساعة الخادم ومدد الإعدادات
+      description: |
+        §6 (التنبيهان 02 و03)، محسوبة من ساعة الخادم لحظة الاستجابة ومدد الإعدادات (`waiting_alert_minutes`
+        افتراضيًا 10، و`late_alert_minutes` افتراضيًا 60، وكلاهما في `GET /settings/public`).
+        التنبيه يبدأ عند بلوغ المدة كاملة: `waiting_minutes >= waiting_alert_minutes` (من `queued_at`)،
+        و`late_minutes` من `assigned_at`. الدقائق مقرّبة للأسفل.
+        - في اللوحة الرئيسية، وقائمة الطلبات، وتفاصيل الطلب، وطلبات ملف الكابتن، وحدثَي `order.*`.
+        - لا حدث يصل لحظة تجاوز المدة: الواجهة تعدّ بين التحديثات من `queued_at`/`assigned_at` وساعة الخادم
+          (`X-Server-Time`، أو `server_time` في اللوحة) والمدد من الإعدادات، لا من ساعة الجهاز.
+        - الصوت لحدث واحد فقط: `order.queued` (نزول طلب لقائمة الانتظار)، لا عند ظهور هذين التنبيهين.
       required: [waiting_minutes, is_waiting_alert, late_minutes, is_late]
       properties:
         waiting_minutes: { type: [integer, 'null'], description: لطلب NEW منذ نزوله للانتظار }

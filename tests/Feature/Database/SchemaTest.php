@@ -103,7 +103,7 @@ class SchemaTest extends TestCase
             'customer_id', 'address_id', 'customer_name', 'customer_mobile', 'address_text',
             'body', 'notes', 'fee', 'office_share', 'fee_modified', 'share_modified',
             'captain_id', 'status', 'delivery_method', 'cancel_reason_id', 'cancel_note',
-            'assigned_at', 'closed_at', 'locked_by_payment_id', 'created_by',
+            'assigned_at', 'queued_at', 'closed_at', 'locked_by_payment_id', 'created_by',
         ]));
     }
 

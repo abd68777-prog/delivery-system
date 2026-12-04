@@ -29,6 +29,7 @@ return [
         'captain_id' => 'الكابتن',
         'delivery_method' => 'طريقة تسليم الفاتورة',
         'assigned_at' => 'وقت الإسناد',
+        'queued_at' => 'وقت النزول للانتظار',
         'closed_at' => 'وقت الإغلاق',
         'cancel_reason_id' => 'سبب الإلغاء',
         'cancel_note' => 'ملاحظة الإلغاء',

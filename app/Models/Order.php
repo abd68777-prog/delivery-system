@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property OrderStatus $status
  * @property DeliveryMethod $delivery_method
  * @property Carbon|null $assigned_at
+ * @property Carbon|null $queued_at
  * @property int|null $cancel_reason_id
  * @property string|null $cancel_note
  * @property int|null $locked_by_payment_id
@@ -112,6 +113,7 @@ class Order extends Model
             'fee_modified' => 'boolean',
             'share_modified' => 'boolean',
             'assigned_at' => 'datetime',
+            'queued_at' => 'datetime',
             'closed_at' => 'datetime',
         ];
     }
