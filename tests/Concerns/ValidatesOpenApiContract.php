@@ -72,6 +72,19 @@ trait ValidatesOpenApiContract
     }
 
     /**
+     * A value (e.g. a realtime payload) against a schema of
+     * components/schemas, after a JSON round trip like on the wire.
+     */
+    protected function assertMatchesOpenApiSchema(mixed $value, string $schema): void
+    {
+        $this->assertSchema(
+            json_decode((string) json_encode($value), true),
+            ['$ref' => "#/components/schemas/{$schema}"],
+            $schema,
+        );
+    }
+
+    /**
      * @param  array<string, mixed>  $schema
      */
     private function assertSchema(mixed $value, array $schema, string $at): void

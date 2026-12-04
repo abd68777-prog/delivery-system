@@ -1726,7 +1726,7 @@ paths:
       summary: إيقاف حساب
       description: |
         يخرج الحساب من النظام فورًا على كل الأجهزة: الخادم يرفض أي طلب بعده بـ `ACCOUNT_INACTIVE` حتى لو كان
-        توكن Clerk صالحًا (وحدث `user.deactivated` يُضاف مع Reverb). لا يُوقف آخر حساب مدير فعّال
+        توكن Clerk صالحًا، ويصل حدث `user.deactivated` على قناة المستخدم فتخرج شاشاته المفتوحة. لا يُوقف آخر حساب مدير فعّال
         (`LAST_ACTIVE_ADMIN`)، ولا يوقف المدير حسابه بنفسه (`SELF_DEACTIVATION`). إيقاف حساب موقوف لا يغيّر شيئًا.
       operationId: deactivateUser
       x-roles: [admin]
@@ -2645,39 +2645,79 @@ components:
           oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }]
         created_at: { $ref: '#/components/schemas/DateTime' }
 
+    # ─── التحديث اللحظي (حمولات x-realtime) ───
+    RealtimeOrderQueued:
+      type: object
+      description: حمولة `order.queued`
+      required: [order, play_sound]
+      properties:
+        order: { $ref: '#/components/schemas/OrderListItem' }
+        play_sound: { type: boolean, description: يشغّل الصوت إن كان صوت التنبيه مفعّلًا في الإعدادات }
+    RealtimeOrderUpdated:
+      type: object
+      description: حمولة `order.updated`
+      required: [order, changed_by, updated_at]
+      properties:
+        order: { $ref: '#/components/schemas/OrderListItem' }
+        changed_by:
+          description: من غيّر الطلب
+          oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }]
+        updated_at:
+          allOf: [{ $ref: '#/components/schemas/DateTime' }]
+          description: |
+            يُقارن بـ updated_at الطلب المفتوح على الشاشة: إن اختلف وكان التغيير من مستخدم آخر يظهر
+            شريط «عُدّل الطلب من جهاز آخر» وزر «تحديث» (§6 التنبيه 05).
+    RealtimeUserDeactivated:
+      type: object
+      description: حمولة `user.deactivated`
+      required: [user_id]
+      properties:
+        user_id: { type: integer }
+
 # ═════════════════════════════════════════════════════════════════════
 x-realtime:
   description: |
-    Laravel Reverb عبر Laravel Echo. المصادقة بالتوكن نفسه على `/broadcasting/auth`.
-    الأحداث تُبث بعد الـ commit. حمولة الموظف لا تحمل حقول المدير (حصة المكتب، الرصيد).
-    المطلوب: وصول الحدث للأجهزة أقل من ثانيتين (§7).
+    Laravel Reverb عبر Laravel Echo (بروتوكول Pusher). المصادقة بتوكن Clerk نفسه على `POST /broadcasting/auth`
+    (`Authorization: Bearer`)، والحساب الموقوف يُرفض (`ACCOUNT_INACTIVE`).
+
+    - الأحداث تُبث بعد الـ commit فقط: لا حدث لعملية رُفضت أو تراجعت.
+    - الاستماع باسم الحدث مع نقطة في أوله: `Echo.private('office').listen('.order.created', ...)`.
+    - قناة واحدة للدورين، والحمولة بلا حقول المدير (لا `balance` ولا `office_share`).
+    - المطلوب: وصول الحدث للأجهزة أقل من ثانيتين (§7).
   channels:
     private-office:
-      description: قناة المكتب لكل المستخدمين الفعّالين
+      description: قناة المكتب لكل المستخدمين الفعّالين (المدير والموظف). في Echo `private('office')`.
       events:
         order.created:
-          description: طلب جديد (§6 التنبيه 04)
+          description: طلب جديد، منتظر أو مع كابتن (§6 التنبيه 04)
           payload: { $ref: '#/components/schemas/OrderListItem' }
         order.queued:
-          description: طلب نزل إلى قائمة الانتظار — الحدث الوحيد الذي يشغّل الصوت (§6 التنبيه 01)
-          payload: { order: OrderListItem, play_sound: true }
+          description: |
+            طلب دخل قائمة الانتظار: جديد بلا كابتن (مع `order.created`)، أو سُحب من الكابتن (مع `order.updated`).
+            الحدث الوحيد الذي يشغّل الصوت، حسب `play_sound` (§6 التنبيه 01).
+          payload: { $ref: '#/components/schemas/RealtimeOrderQueued' }
         order.updated:
           description: |
-            أي تغيير على طلب (تعديل، إسناد، تبديل، سحب، توصيل، إلغاء، إعادة فتح).
+            أي تغيير على طلب: تعديل، حصة المكتب، إسناد، تبديل، سحب، توصيل، إلغاء، إعادة فتح.
             إن كان الطلب مفتوحًا أمام مستخدم آخر تُظهر الواجهة شريط «عُدّل الطلب من جهاز آخر» وزر «تحديث» (§6 التنبيه 05).
-          payload: { order: OrderListItem, changed_by: UserRef, updated_at: DateTime }
+          payload: { $ref: '#/components/schemas/RealtimeOrderUpdated' }
         captain.status_changed:
-          description: تغيّر حال كابتن (إسناد، تحرّر، غياب، حضور، إيقاف)
+          description: |
+            تغيّرت بطاقة كابتن: إسناد، تحرّر، غياب، حضور، إضافة، تعديل، إيقاف، تفعيل.
+            `queue_position` لهذا الكابتن لحظة الحدث؛ تغيّره يزيح من بعده، فالواجهة ترتّب المتاحين حسب
+            `waiting_since` (هو ترتيب الدور نفسه).
           payload: { $ref: '#/components/schemas/CaptainWithStatus' }
         settings.updated:
-          description: تغيّرت الإعدادات التشغيلية
+          description: |
+            تغيّرت الإعدادات التشغيلية. الحد الأقصى ومدد التنبيه تغيّر حالات الكباتن والتنبيهات، فتعيد الواجهة
+            جلب `GET /dashboard`.
           payload: { $ref: '#/components/schemas/PublicSettings' }
     private-user.{id}:
-      description: قناة خاصة بكل مستخدم
+      description: قناة كل مستخدم لنفسه فقط. في Echo `private(`user.${id}`)`.
       events:
         user.deactivated:
-          description: أُوقف الحساب؛ تخرج الواجهة فورًا (§4.3)
-          payload: { user_id: integer }
+          description: أُوقف الحساب؛ تخرج الواجهة فورًا من كل الأجهزة (§4.3)
+          payload: { $ref: '#/components/schemas/RealtimeUserDeactivated' }
   fallback: |
     إن انقطع الاتصال اللحظي: شريط أصفر «التحديث اللحظي مقطوع»، واستدعاء `GET /dashboard` كل 30 ثانية
     حتى يعود، ثم جلب الحالة كاملة من الخادم (§3.5، §6 التنبيه 07).

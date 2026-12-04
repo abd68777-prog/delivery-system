@@ -187,7 +187,7 @@ const auth = folder('المصادقة', [
     }),
 
     api('مصادقة القنوات الخاصة لـ Reverb', 'POST', '/broadcasting/auth', {
-        form: { socket_id: '1234.5678', channel_name: 'private-App.Models.User.{{me_id}}' },
+        form: { socket_id: '1234.5678', channel_name: 'private-user.{{me_id}}' },
         test() {
             pm.test('status 200', () => pm.response.to.have.status(200));
             pm.test('has auth', () => pm.expect(pm.response.json().auth).to.be.a('string'));

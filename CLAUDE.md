@@ -38,6 +38,10 @@ Laravel 13 REST API لنظام إدارة طلبات التوصيل (DeepCode، 
 - **العقد ملزم للاستجابات:** كل schema استجابة في `docs/openapi.yaml` لها `required` بكل حقل يُرسل دائمًا (الذي يقبل `null` يبقى مطلوبًا)، وغلاف `data` (و`meta`) مطلوب. الحقل الذي يصل لدور واحد فقط (`balance`، و`office_share` للموظف) يبقى اختياريًا. الواجهة تولّد أنواعها من العقد.
   - كل `getJson`/`postJson`… في الاختبارات يُفحص تلقائيًا على العقد (`tests/Concerns/ValidatesOpenApiContract.php`): الحقول المطلوبة والأنواع والـ enums، والحالة 2xx يجب أن تكون موثّقة. أي حقل جديد في Resource يُضاف للعقد مع `required`.
 - **سجل العمليات:** كل حقل يُكتب في `before`/`after` له اسم عربي في [lang/ar/activity.php](lang/ar/activity.php) (يُرسل `label` في `changes`)؛ الاختبار الذي يسجّل حقلًا بلا اسم يفشل.
+- **التحديث اللحظي (Reverb):** كل عملية تغيّر طلبًا أو بطاقة كابتن أو الإعدادات تُطلق حدثها من `app/Events` داخل نفس الـ transaction (`event(new OrderUpdated(...))`):
+  - الأحداث `ShouldDispatchAfterCommit`، فتُرسل بعد الـ commit فقط.
+  - تحمل معرّفات فقط، والحمولة تُبنى في الـ worker على طابور `realtime` بلا مستخدم، فلا حقول مدير فيها.
+  - أي حدث أو قناة جديدة تُضاف إلى `x-realtime` في العقد، ويُختبر بـ `Event::fake` في `RealtimeTest`.
 - لا نص عربي داخل `app` و `config` و `routes` و `bootstrap`؛ اختبار `NoArabicInCodeTest` يتحقق من ذلك.
 - المبالغ في الـ Resources أعداد صحيحة (`int`).
 - كل response يحمل الهيدر `X-Server-Time`.

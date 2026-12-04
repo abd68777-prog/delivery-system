@@ -39,7 +39,7 @@ class BroadcastingAndCorsTest extends TestCase
         $this->actingAsClerkUser($user)
             ->postJson('/broadcasting/auth', [
                 'socket_id' => '1234.5678',
-                'channel_name' => "private-App.Models.User.{$user->id}",
+                'channel_name' => "private-user.{$user->id}",
             ])
             ->assertOk()
             ->assertJsonStructure(['auth']);
@@ -54,9 +54,27 @@ class BroadcastingAndCorsTest extends TestCase
         $this->actingAsClerkUser($user)
             ->postJson('/broadcasting/auth', [
                 'socket_id' => '1234.5678',
-                'channel_name' => "private-App.Models.User.{$other->id}",
+                'channel_name' => "private-user.{$other->id}",
             ])
             ->assertForbidden();
+    }
+
+    #[Test]
+    public function admin_and_staff_join_the_office_channel_and_a_deactivated_user_cannot(): void
+    {
+        foreach ([User::factory()->linked()->create(), User::factory()->admin()->linked()->create()] as $user) {
+            $this->actingAsClerkUser($user)
+                ->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-office'])
+                ->assertOk()
+                ->assertJsonStructure(['auth']);
+        }
+
+        $deactivated = User::factory()->linked()->inactive()->create();
+
+        $this->actingAsClerkUser($deactivated)
+            ->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-office'])
+            ->assertForbidden()
+            ->assertJsonPath('code', 'ACCOUNT_INACTIVE');
     }
 
     #[Test]
@@ -64,7 +82,7 @@ class BroadcastingAndCorsTest extends TestCase
     {
         $this->postJson('/broadcasting/auth', [
             'socket_id' => '1234.5678',
-            'channel_name' => 'private-App.Models.User.1',
+            'channel_name' => 'private-user.1',
         ])
             ->assertUnauthorized()
             ->assertJsonPath('code', 'UNAUTHENTICATED');

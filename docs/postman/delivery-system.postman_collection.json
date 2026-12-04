@@ -356,7 +356,7 @@
                 },
                 {
                   "key": "channel_name",
-                  "value": "private-App.Models.User.{{me_id}}"
+                  "value": "private-user.{{me_id}}"
                 }
               ]
             }

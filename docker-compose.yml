@@ -75,7 +75,8 @@ services:
   queue:
     image: delivery-system-app
     restart: unless-stopped
-    command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600
+    # The realtime queue first (broadcast events), then everything else.
+    command: php artisan queue:work --queue=realtime,default --sleep=3 --tries=3 --max-time=3600
     <<: *image-runtime
     environment:
       <<: *image-env

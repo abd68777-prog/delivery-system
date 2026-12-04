@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ActivityEvent;
 use App\Enums\ErrorCode;
 use App\Enums\OrderStatus;
+use App\Events\CaptainStatusChanged;
 use App\Exceptions\ApiException;
 use App\Models\Captain;
 use App\Models\CaptainAbsence;
@@ -67,6 +68,7 @@ class AbsenceService
             if ($absence !== null) {
                 $absence->update(['returned_at' => null, 'note' => $note, 'recorded_by' => $by->id]);
                 $this->logger->logChanges($absence, ActivityEvent::Absent);
+                event(new CaptainStatusChanged($locked->id));
 
                 return $absence;
             }
@@ -82,6 +84,7 @@ class AbsenceService
                 'work_day' => $today,
                 'note' => $note,
             ]);
+            event(new CaptainStatusChanged($locked->id));
 
             return $absence;
         });
@@ -104,6 +107,7 @@ class AbsenceService
 
             $absence->update(['returned_at' => now()]);
             $this->logger->logChanges($absence, ActivityEvent::Present);
+            event(new CaptainStatusChanged($absence->captain_id));
 
             return $absence;
         });

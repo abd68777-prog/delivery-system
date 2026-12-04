@@ -7,6 +7,10 @@ use App\Enums\EntityType;
 use App\Enums\ErrorCode;
 use App\Enums\OrderStatus;
 use App\Enums\OrderTransition;
+use App\Events\CaptainStatusChanged;
+use App\Events\OrderCreated;
+use App\Events\OrderQueued;
+use App\Events\OrderUpdated;
 use App\Exceptions\ApiException;
 use App\Models\ActivityLog;
 use App\Models\Captain;
@@ -27,6 +31,10 @@ use LogicException;
  *
  * Business rules around a transition (captain limit, cancel reason, payment
  * lock...) belong to the caller; this class only guards the state.
+ *
+ * Every transition is broadcast to the office after the commit (openapi
+ * x-realtime): the order, the queue sound when it waits again, and the
+ * captains whose card changed.
  */
 class OrderStateMachine
 {
@@ -55,6 +63,16 @@ class OrderStateMachine
 
             $this->logger->logCreated($order->refresh());
 
+            event(new OrderCreated($order->id));
+
+            if ($order->status === OrderStatus::New) {
+                event(new OrderQueued($order->id));
+            }
+
+            if ($captain !== null) {
+                event(new CaptainStatusChanged($captain->id));
+            }
+
             return $order;
         });
     }
@@ -72,7 +90,7 @@ class OrderStateMachine
 
         $this->ensurePermitted($transition, $by);
 
-        return DB::transaction(function () use ($order, $transition, $captain, $changes) {
+        return DB::transaction(function () use ($order, $transition, $by, $captain, $changes) {
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
 
             $this->ensureAllowed($locked, $transition);
@@ -104,6 +122,8 @@ class OrderStateMachine
             }
 
             $order->setRawAttributes($locked->getAttributes(), true);
+
+            $this->broadcast($locked, $by, [$previousCaptainId, $locked->captain_id]);
 
             return $locked;
         });
@@ -162,6 +182,24 @@ class OrderStateMachine
                 ];
             })
             ->values();
+    }
+
+    /**
+     * Sent after the commit (nothing for a transition that was rolled back).
+     *
+     * @param  list<int|null>  $captainIds  The captains before and after the transition.
+     */
+    private function broadcast(Order $order, User $by, array $captainIds): void
+    {
+        event(new OrderUpdated($order->id, $by->id));
+
+        if ($order->status === OrderStatus::New) {
+            event(new OrderQueued($order->id));
+        }
+
+        foreach (array_unique(array_filter($captainIds)) as $captainId) {
+            event(new CaptainStatusChanged($captainId));
+        }
     }
 
     private function ensurePermitted(OrderTransition $transition, User $by): void

@@ -7,12 +7,15 @@ use App\Enums\DeliveryMethod;
 use App\Enums\ErrorCode;
 use App\Enums\OrderStatus;
 use App\Enums\OrderTransition;
+use App\Events\CaptainStatusChanged;
+use App\Events\OrderUpdated;
 use App\Exceptions\ApiException;
 use App\Models\Captain;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\Order;
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -266,6 +269,15 @@ class OrderService
                 $this->addresses->markUsed($address);
             }
 
+            if ($locked->wasChanged()) {
+                event(new OrderUpdated($locked->id, Auth::id()));
+            }
+
+            // The captain's card lists the address of each of their orders.
+            if ($locked->captain_id !== null && $locked->wasChanged('address_text')) {
+                event(new CaptainStatusChanged($locked->captain_id));
+            }
+
             // The captain already has the invoice: it is out of date now.
             $needsReprint = $locked->status === OrderStatus::CaptainWith
                 && $locked->wasChanged(['body', 'address_text', 'notes', 'fee', 'delivery_method']);
@@ -298,6 +310,10 @@ class OrderService
             if ($share !== $locked->office_share) {
                 $locked->forceFill(['office_share' => $share, 'share_modified' => true])->save();
                 $this->logger->logChanges($locked, ActivityEvent::ShareUpdated);
+
+                // The share itself is not in the payload (admin only), but
+                // updated_at changed: other devices must reload the order.
+                event(new OrderUpdated($locked->id, Auth::id()));
             }
 
             return $locked;

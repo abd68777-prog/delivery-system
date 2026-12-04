@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ActivityEvent;
 use App\Enums\EntityType;
+use App\Events\SettingsUpdated;
 use App\Models\ActivityLog;
 use App\Models\Setting;
 use Illuminate\Http\UploadedFile;
@@ -144,6 +145,7 @@ class SettingsService
             $this->logger->logFor(EntityType::Settings, null, ActivityEvent::Updated, $before, $after);
 
             DB::afterCommit(fn () => $this->flush());
+            event(new SettingsUpdated);
 
             return $after;
         });

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ActivityEvent;
 use App\Enums\ErrorCode;
 use App\Enums\UserRole;
+use App\Events\UserDeactivated;
 use App\Exceptions\ApiException;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +76,7 @@ class UserManagement
 
             $user->update(['is_active' => false]);
             $this->logger->logChanges($user, ActivityEvent::Deactivated);
+            event(new UserDeactivated($user->id));
 
             return $user;
         });

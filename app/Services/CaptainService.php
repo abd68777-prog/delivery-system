@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ActivityEvent;
 use App\Enums\ErrorCode;
 use App\Enums\OrderStatus;
+use App\Events\CaptainStatusChanged;
 use App\Exceptions\ApiException;
 use App\Models\Captain;
 use App\Models\Order;
@@ -32,6 +33,7 @@ class CaptainService
         return $this->refusingTakenMobile($data['mobile'], fn () => DB::transaction(function () use ($data) {
             $captain = Captain::create($data + ['is_active' => true]);
             $this->logger->logCreated($captain->refresh());
+            event(new CaptainStatusChanged($captain->id));
 
             return $captain;
         }));
@@ -47,6 +49,10 @@ class CaptainService
         return $this->refusingTakenMobile($data['mobile'], fn () => DB::transaction(function () use ($captain, $data) {
             $captain->update($data);
             $this->logger->logChanges($captain);
+
+            if ($captain->wasChanged()) {
+                event(new CaptainStatusChanged($captain->id));
+            }
 
             return $captain;
         }));
@@ -76,6 +82,7 @@ class CaptainService
 
             $locked->update(['is_active' => false]);
             $this->logger->logChanges($locked, ActivityEvent::Deactivated);
+            event(new CaptainStatusChanged($locked->id));
 
             return $locked;
         });
@@ -92,6 +99,7 @@ class CaptainService
 
             $locked->update(['is_active' => true]);
             $this->logger->logChanges($locked, ActivityEvent::Activated);
+            event(new CaptainStatusChanged($locked->id));
 
             return $locked;
         });

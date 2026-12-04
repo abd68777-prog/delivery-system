@@ -69,7 +69,10 @@ return [
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
-            'block_for' => null,
+            // Wait on Redis for the next job instead of sleeping between
+            // polls (--sleep=3): a realtime event leaves within milliseconds,
+            // not up to 3 s later (SRS §7: on every device in under 2 s).
+            'block_for' => (int) env('REDIS_QUEUE_BLOCK_FOR', 5),
             'after_commit' => false,
         ],
 
