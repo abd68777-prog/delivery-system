@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReportRequest;
+use App\Http\Resources\AbsenceResource;
 use App\Http\Resources\CancelReasonResource;
+use App\Http\Resources\PaymentResource;
 use App\Services\ReportService;
 use Illuminate\Http\JsonResponse;
 
@@ -34,6 +36,31 @@ class ReportController extends Controller
                     'count' => $row['count'],
                 ], $report['rows']),
                 'total' => $report['total'],
+            ],
+        ]);
+    }
+
+    public function absences(ReportRequest $request): JsonResponse
+    {
+        $rows = $this->reports->absences($request->from(), $request->to(), $request->captainId());
+
+        return response()->json([
+            'data' => array_map(fn (array $row) => [
+                'captain' => ['id' => $row['captain']->id, 'name' => $row['captain']->name, 'mobile' => $row['captain']->mobile],
+                'absent_days' => $row['absent_days'],
+                'absences' => AbsenceResource::collection($row['absences'])->resolve($request),
+            ], $rows),
+        ]);
+    }
+
+    public function payments(ReportRequest $request): JsonResponse
+    {
+        $report = $this->reports->payments($request->from(), $request->to(), $request->captainId());
+
+        return response()->json([
+            'data' => [
+                'rows' => PaymentResource::collection($report['rows'])->resolve($request),
+                'total_active' => $report['total_active'],
             ],
         ]);
     }

@@ -5,15 +5,19 @@ namespace App\Services;
 use App\Enums\OrderStatus;
 use App\Models\CancelReason;
 use App\Models\Captain;
+use App\Models\CaptainAbsence;
+use App\Models\CaptainPayment;
 use App\Models\Order;
 use App\Support\WorkDay;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
- * The reports (SRS §4.6, screen 11). Each is one grouped query over the
- * (status, created_at, ...) index plus one query for the names, whatever
- * the period. Orders belong to the work day they were created in, like the
- * orders table: an order at 02:00 counts for the day before.
+ * The reports (SRS §4.6, screen 11), a fixed number of queries whatever the
+ * period. The orders reports are one grouped query over the (status,
+ * created_at, ...) index plus one for the names. Orders and payments belong
+ * to the work day they were made in, like the orders table: an order at
+ * 02:00 counts for the day before.
  */
 class ReportService
 {
@@ -99,8 +103,60 @@ class ReportService
     }
 
     /**
-     * @param  Builder<Order>  $query
-     * @return Builder<Order>
+     * Absences per captain, the most absent first (then by name), each with
+     * its days newest first. An absence is stored on its work day, so the
+     * period compares dates directly. A captain marked present again that
+     * day still counts the day (returned_at says when they came back).
+     *
+     * @return list<array{captain: Captain, absent_days: int, absences: Collection<int, CaptainAbsence>}>
+     */
+    public function absences(?string $from, ?string $to, ?int $captainId): array
+    {
+        return CaptainAbsence::query()
+            ->with(['captain:id,name,mobile', 'recordedBy:id,name'])
+            ->when($from !== null, fn (Builder $q) => $q->where('work_day', '>=', $from))
+            ->when($to !== null, fn (Builder $q) => $q->where('work_day', '<=', $to))
+            ->when($captainId !== null, fn (Builder $q) => $q->where('captain_id', $captainId))
+            ->orderByDesc('work_day')
+            ->get()
+            ->groupBy('captain_id')
+            ->map(fn (Collection $absences) => [
+                'captain' => $absences->first()->captain,
+                'absent_days' => $absences->count(),
+                'absences' => $absences->values(),
+            ])
+            ->sortBy([['absent_days', 'desc'], [fn (array $a, array $b) => strcmp($a['captain']->name, $b['captain']->name)]])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Payments received in the period (by work day), newest first, the
+     * cancelled ones too (struck through on the screen). total_active is the
+     * sum of the ones that still count.
+     *
+     * @return array{rows: Collection<int, CaptainPayment>, total_active: int}
+     */
+    public function payments(?string $from, ?string $to, ?int $captainId): array
+    {
+        $payments = $this->period(CaptainPayment::query(), $from, $to)
+            ->with(['captain:id,name,mobile', 'receivedBy:id,name', 'cancelledBy:id,name'])
+            ->withCount('lockedOrders')
+            ->when($captainId !== null, fn (Builder $q) => $q->where('captain_id', $captainId))
+            ->latest('id')
+            ->get();
+
+        return [
+            'rows' => $payments,
+            'total_active' => (int) $payments->where('is_cancelled', false)->sum('amount'),
+        ];
+    }
+
+    /**
+     * @template TModel of Order|CaptainPayment
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
      */
     private function period(Builder $query, ?string $from, ?string $to): Builder
     {

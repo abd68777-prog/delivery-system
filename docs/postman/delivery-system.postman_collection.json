@@ -3643,6 +3643,140 @@
               ]
             }
           }
+        },
+        {
+          "name": "تقرير الغياب لكل كابتن",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json().data;",
+                  "pm.test('the absence of the run is in it', () => pm.expect(rows.length).to.be.above(0));",
+                  "pm.test('absent_days counts the listed days', () => rows.forEach((row) => pm.expect(row.absent_days).to.equal(row.absences.length)));",
+                  "pm.test('each absence says who recorded it', () => rows.forEach((row) => row.absences.forEach((a) => pm.expect(a.recorded_by).to.have.all.keys('id', 'name'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/reports/absences",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reports",
+                "absences"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "disabled": true
+                },
+                {
+                  "key": "captain_id",
+                  "value": "{{captain_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "للمدير وحده. لكل كابتن غاب: عدد أيام الغياب وكل غياب بيومه وملاحظته ومن سجّله. from/to أيام عمل.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "سجل الدفعات حسب الفترة والكابتن",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const report = pm.response.json().data;",
+                  "pm.test('total_active is the sum of the payments not cancelled', () => pm.expect(report.total_active)",
+                  "    .to.equal(report.rows.filter((p) => !p.is_cancelled).reduce((sum, p) => sum + p.amount, 0)));",
+                  "pm.test('newest first', () => report.rows.slice(1).forEach((p, i) => pm.expect(p.id).to.be.below(report.rows[i].id)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/reports/payments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reports",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "disabled": true
+                },
+                {
+                  "key": "captain_id",
+                  "value": "{{captain_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "للمدير وحده. الدفعات الأحدث أولًا، والملغاة مع is_cancelled لتُعرض مشطوبة؛ total_active مجموع غير الملغاة. from/to أيام عمل حسب وقت القبض.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         }
       ]
     },

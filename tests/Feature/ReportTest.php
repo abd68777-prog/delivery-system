@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\CancelReason;
 use App\Models\Captain;
+use App\Models\CaptainAbsence;
+use App\Models\CaptainPayment;
 use App\Models\Order;
 use App\Models\User;
 use Database\Seeders\SettingsSeeder;
@@ -134,6 +136,61 @@ class ReportTest extends TestCase
     }
 
     #[Test]
+    public function the_absences_report_lists_each_captains_days_with_note_and_recorder(): void
+    {
+        $staff = User::factory()->create(['name' => 'سامر الموظف']);
+        $khaled = Captain::factory()->create(['name' => 'خالد']);
+
+        $this->absent($this->ahmad, '2026-12-01', $staff, 'مريض');
+        $this->absent($this->ahmad, '2026-12-03', $staff, null, returnedAt: '2026-12-03 11:00');
+        $this->absent($this->samer, '2026-12-02', $this->admin, 'مسافر');
+        $this->absent($khaled, '2026-12-02', $staff);
+        $this->absent($this->ahmad, '2026-11-30', $staff); // before the period
+        $this->absent($this->samer, '2026-12-04', $staff); // after it
+
+        $this->report('absences', ['from' => '2026-12-01', 'to' => '2026-12-03'])
+            ->assertOk()
+            ->assertJsonPath('data.*.captain.name', ['أحمد', 'خالد', 'سامر'])
+            ->assertJsonPath('data.*.absent_days', [2, 1, 1])
+            ->assertJsonPath('data.0.absences.*.work_day', ['2026-12-03', '2026-12-01'])
+            ->assertJsonPath('data.0.absences.0.returned_at', '2026-12-03T11:00:00+03:00')
+            ->assertJsonPath('data.0.absences.1.note', 'مريض')
+            ->assertJsonPath('data.0.absences.1.recorded_by', ['id' => $staff->id, 'name' => 'سامر الموظف'])
+            ->assertJsonPath('data.2.absences.0.recorded_by.id', $this->admin->id);
+
+        $this->report('absences', ['captain_id' => $this->samer->id])
+            ->assertOk()
+            ->assertJsonPath('data.*.captain.id', [$this->samer->id])
+            ->assertJsonPath('data.0.absences.*.work_day', ['2026-12-04', '2026-12-02']);
+    }
+
+    #[Test]
+    public function the_payments_report_shows_the_cancelled_ones_and_sums_the_others(): void
+    {
+        $first = $this->payment($this->ahmad, '2026-12-03 10:00', 500);
+        $cancelled = $this->payment($this->ahmad, '2026-12-03 12:00', 300, cancelled: true);
+        $night = $this->payment($this->samer, '2026-12-04 02:00', 200); // work day 2026-12-03
+        $this->payment($this->samer, '2026-12-04 06:00', 999); // the next work day
+        Order::factory()->delivered($this->ahmad)->create(['locked_by_payment_id' => $first->id]);
+        Order::factory()->delivered($this->ahmad)->create(['locked_by_payment_id' => $first->id]);
+
+        $this->report('payments', ['from' => '2026-12-03', 'to' => '2026-12-03'])
+            ->assertOk()
+            ->assertJsonPath('data.rows.*.id', [$night->id, $cancelled->id, $first->id])
+            ->assertJsonPath('data.rows.1.is_cancelled', true)
+            ->assertJsonPath('data.rows.1.cancel_reason', 'wrong amount')
+            ->assertJsonPath('data.rows.2.locked_orders_count', 2)
+            ->assertJsonPath('data.rows.2.captain.name', 'أحمد')
+            ->assertJsonPath('data.rows.2.paid_at', '2026-12-03T10:00:00+03:00')
+            ->assertJsonPath('data.total_active', 700);
+
+        $this->report('payments', ['captain_id' => $this->ahmad->id])
+            ->assertOk()
+            ->assertJsonPath('data.rows.*.id', [$cancelled->id, $first->id])
+            ->assertJsonPath('data.total_active', 500);
+    }
+
+    #[Test]
     public function an_empty_period_gives_empty_reports(): void
     {
         $this->report('orders', ['from' => '2026-12-01', 'to' => '2026-12-01'])
@@ -143,6 +200,9 @@ class ReportTest extends TestCase
         $this->report('cancellations', [])
             ->assertOk()
             ->assertExactJson(['data' => ['rows' => [], 'total' => 0]]);
+
+        $this->report('absences', [])->assertOk()->assertExactJson(['data' => []]);
+        $this->report('payments', [])->assertOk()->assertExactJson(['data' => ['rows' => [], 'total_active' => 0]]);
     }
 
     #[Test]
@@ -150,7 +210,7 @@ class ReportTest extends TestCase
     {
         $staff = User::factory()->linked()->create();
 
-        foreach (['orders', 'cancellations'] as $report) {
+        foreach (['orders', 'cancellations', 'absences', 'payments'] as $report) {
             $this->actingAsClerkUser($staff)
                 ->getJson("/api/v1/reports/{$report}")
                 ->assertForbidden()
@@ -163,6 +223,8 @@ class ReportTest extends TestCase
     {
         $this->getJson('/api/v1/reports/orders')->assertUnauthorized();
         $this->getJson('/api/v1/reports/cancellations')->assertUnauthorized();
+        $this->getJson('/api/v1/reports/absences')->assertUnauthorized();
+        $this->getJson('/api/v1/reports/payments')->assertUnauthorized();
     }
 
     #[Test]
@@ -175,6 +237,14 @@ class ReportTest extends TestCase
         $this->report('cancellations', ['from' => '04/12/2026'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['from'], 'errors');
+
+        $this->report('absences', ['from' => '2026-12-04', 'to' => '2026-12-01'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['to'], 'errors');
+
+        $this->report('payments', ['captain_id' => 'abc'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['captain_id'], 'errors');
     }
 
     /**
@@ -201,6 +271,27 @@ class ReportTest extends TestCase
         return Order::factory()->cancelled()->create([
             'created_at' => $this->at($createdAt),
             'cancel_reason_id' => $reason->id,
+        ]);
+    }
+
+    private function absent(Captain $captain, string $day, User $by, ?string $note = null, ?string $returnedAt = null): CaptainAbsence
+    {
+        return CaptainAbsence::factory()->for($captain)->create([
+            'work_day' => $day,
+            'note' => $note,
+            'recorded_by' => $by->id,
+            'returned_at' => $returnedAt === null ? null : $this->at($returnedAt),
+        ]);
+    }
+
+    private function payment(Captain $captain, string $paidAt, int $amount, bool $cancelled = false): CaptainPayment
+    {
+        $factory = CaptainPayment::factory()->for($captain);
+
+        return ($cancelled ? $factory->cancelled($this->admin) : $factory)->create([
+            'amount' => $amount,
+            'received_by' => $this->admin->id,
+            'created_at' => $this->at($paidAt),
         ]);
     }
 

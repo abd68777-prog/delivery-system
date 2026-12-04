@@ -95,6 +95,8 @@ Route::prefix('v1')->group(function () {
         // Reports (admin): computed on every read, by work days.
         Route::get('reports/orders', [ReportController::class, 'orders'])->name('reports.orders');
         Route::get('reports/cancellations', [ReportController::class, 'cancellations'])->name('reports.cancellations');
+        Route::get('reports/absences', [ReportController::class, 'absences'])->name('reports.absences');
+        Route::get('reports/payments', [ReportController::class, 'payments'])->name('reports.payments');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

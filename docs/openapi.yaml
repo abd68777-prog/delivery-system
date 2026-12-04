@@ -1409,6 +1409,12 @@ paths:
     get:
       tags: [التقارير]
       summary: تقرير الغياب لكل كابتن
+      description: |
+        §4.6، شاشة 11. للمدير وحده (`reports.view`). صف لكل كابتن غاب في الفترة: عدد أيام الغياب، وكل غياب بيومه
+        وملاحظته ومن سجّله (الأحدث أولًا). الأكثر غيابًا أولًا، ثم بالاسم. الكابتن بلا غياب لا يظهر.
+        - الفترة أيام عمل: الغياب مسجّل على يوم العمل نفسه (`work_day`)، فيُقارن به مباشرة.
+        - غياب ثم حضور في اليوم نفسه يبقى يومًا محسوبًا، و`returned_at` يقول متى عاد.
+        - يشمل الكباتن الموقوفين إن غابوا في الفترة.
       operationId: reportAbsences
       x-roles: [admin]
       parameters:
@@ -1436,12 +1442,16 @@ paths:
                           type: array
                           items: { $ref: '#/components/schemas/Absence' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   /reports/payments:
     get:
       tags: [التقارير]
       summary: سجل الدفعات حسب الفترة والكابتن
-      description: الملغاة تظهر مع `is_cancelled = true` لتُعرض مشطوبة.
+      description: |
+        §4.6، شاشة 11. للمدير وحده (`reports.view`). الدفعات المقبوضة في الفترة، الأحدث أولًا، والملغاة تظهر مع
+        `is_cancelled = true` لتُعرض مشطوبة. `total_active` مجموع غير الملغاة فقط.
+        الفترة بأيام العمل حسب وقت القبض (`paid_at`): دفعة الساعة 02:00 تتبع يوم العمل السابق.
       operationId: reportPayments
       x-roles: [admin]
       parameters:
@@ -1466,6 +1476,7 @@ paths:
                         items: { $ref: '#/components/schemas/Payment' }
                       total_active: { $ref: '#/components/schemas/Money' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   /reports/{type}/export:
     get:

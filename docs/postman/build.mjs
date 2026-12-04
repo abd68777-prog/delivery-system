@@ -899,6 +899,38 @@ const reports = folder('التقارير', [
             pm.test('the most frequent first', () => report.rows.slice(1).forEach((row, i) => pm.expect(row.count).to.be.at.most(report.rows[i].count)));
         },
     }),
+    api('تقرير الغياب لكل كابتن', 'GET', '/api/v1/reports/absences', {
+        auth: bearer('admin_token'),
+        description: 'للمدير وحده. لكل كابتن غاب: عدد أيام الغياب وكل غياب بيومه وملاحظته ومن سجّله. from/to أيام عمل.',
+        query: [
+            { key: 'from', value: '2026-12-01', disabled: true },
+            { key: 'to', value: '2026-12-31', disabled: true },
+            { key: 'captain_id', value: '{{captain_id}}', disabled: true },
+        ],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const rows = pm.response.json().data;
+            pm.test('the absence of the run is in it', () => pm.expect(rows.length).to.be.above(0));
+            pm.test('absent_days counts the listed days', () => rows.forEach((row) => pm.expect(row.absent_days).to.equal(row.absences.length)));
+            pm.test('each absence says who recorded it', () => rows.forEach((row) => row.absences.forEach((a) => pm.expect(a.recorded_by).to.have.all.keys('id', 'name'))));
+        },
+    }),
+    api('سجل الدفعات حسب الفترة والكابتن', 'GET', '/api/v1/reports/payments', {
+        auth: bearer('admin_token'),
+        description: 'للمدير وحده. الدفعات الأحدث أولًا، والملغاة مع is_cancelled لتُعرض مشطوبة؛ total_active مجموع غير الملغاة. from/to أيام عمل حسب وقت القبض.',
+        query: [
+            { key: 'from', value: '2026-12-01', disabled: true },
+            { key: 'to', value: '2026-12-31', disabled: true },
+            { key: 'captain_id', value: '{{captain_id}}', disabled: true },
+        ],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const report = pm.response.json().data;
+            pm.test('total_active is the sum of the payments not cancelled', () => pm.expect(report.total_active)
+                .to.equal(report.rows.filter((p) => !p.is_cancelled).reduce((sum, p) => sum + p.amount, 0)));
+            pm.test('newest first', () => report.rows.slice(1).forEach((p, i) => pm.expect(p.id).to.be.below(report.rows[i].id)));
+        },
+    }),
 ]);
 
 // ─────────────────────────────── acceptance scenarios ───────────────────────────────
