@@ -1,5 +1,6 @@
 <?php
 
+use App\Exports\ReportSheets;
 use App\Http\Controllers\Api\V1\AbsenceController;
 use App\Http\Controllers\Api\V1\AccountingController;
 use App\Http\Controllers\Api\V1\ActivityLogController;
@@ -97,6 +98,8 @@ Route::prefix('v1')->group(function () {
         Route::get('reports/cancellations', [ReportController::class, 'cancellations'])->name('reports.cancellations');
         Route::get('reports/absences', [ReportController::class, 'absences'])->name('reports.absences');
         Route::get('reports/payments', [ReportController::class, 'payments'])->name('reports.payments');
+        Route::get('reports/{type}/export', [ReportController::class, 'export'])
+            ->whereIn('type', ReportSheets::TYPES)->name('reports.export');
 
         // Read only: no endpoint changes or deletes a log line.
         Route::get('activity-logs', ActivityLogController::class)->name('activity-logs.index');

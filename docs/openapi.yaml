@@ -1482,6 +1482,16 @@ paths:
     get:
       tags: [التقارير]
       summary: تصدير Excel بالفلاتر المختارة نفسها
+      description: |
+        §4.6. للمدير وحده (`reports.view`). ملف `.xlsx` بورقة واحدة، فيه بيانات التقرير نفسه بالفلاتر نفسها
+        (`from`/`to` أيام عمل، و`captain_id` لكل التقارير إلا الإلغاءات).
+        - الورقة من اليمين لليسار، والصف الأول عناوين الأعمدة بالعربية (ثابتة عند التمرير)، والمبالغ أعداد صحيحة
+          بالليرة الجديدة بتنسيق `#,##0`، والأوقات بتوقيت دمشق `YYYY-MM-DD HH:mm`.
+        - آخر صف «المجموع» بخط عريض. في الدفعات: الملغاة بخط مشطوب رمادي مع عمود «الحالة» = «ملغاة»،
+          والمجموع لغير الملغاة فقط. في الغياب: صف لكل يوم غياب.
+        - اسم الملف `report-{type}-{from|start}-{to|now}.xlsx`، فالواجهة تنزّله مباشرة (`Content-Disposition: attachment`)
+          بتوكن Clerk نفسه (`fetch` ثم `blob`، لا رابط عادي لأن الرابط لا يحمل التوكن).
+        - نوع تقرير غير الأربعة = 404.
       operationId: exportReport
       x-roles: [admin]
       parameters:
@@ -1499,6 +1509,8 @@ paths:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   # ───────────────────────────── الإعدادات ─────────────────────────────
   /settings:

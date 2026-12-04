@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exports\ReportSheets;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReportRequest;
 use App\Http\Resources\AbsenceResource;
@@ -9,6 +10,9 @@ use App\Http\Resources\CancelReasonResource;
 use App\Http\Resources\PaymentResource;
 use App\Services\ReportService;
 use Illuminate\Http\JsonResponse;
+use Maatwebsite\Excel\Excel as ExcelWriter;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * The reports screen (SRS §4.6, screen 11), admin only. Computed on every
@@ -38,6 +42,18 @@ class ReportController extends Controller
                 'total' => $report['total'],
             ],
         ]);
+    }
+
+    /**
+     * The same report as an Excel file, with the same filters.
+     */
+    public function export(ReportRequest $request, string $type, ReportSheets $sheets): BinaryFileResponse
+    {
+        $from = $request->from();
+        $to = $request->to();
+        $name = sprintf('report-%s-%s-%s.xlsx', $type, $from ?? 'start', $to ?? 'now');
+
+        return Excel::download($sheets->make($type, $from, $to, $request->captainId()), $name, ExcelWriter::XLSX);
     }
 
     public function absences(ReportRequest $request): JsonResponse

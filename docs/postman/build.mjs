@@ -152,8 +152,9 @@ const expectError = (status, code) => new Function(`
 const collectionTest = function () {
     const isClerk = pm.request.url.getHost().includes('clerk');
     const status = pm.response.code;
+    const isJson = (pm.response.headers.get('Content-Type') || '').includes('json');
 
-    if (!isClerk && status !== 204) {
+    if (!isClerk && status !== 204 && isJson) {
         const path = pm.request.url.getPath();
         const body = pm.response.json();
 
@@ -931,6 +932,21 @@ const reports = folder('التقارير', [
             pm.test('newest first', () => report.rows.slice(1).forEach((p, i) => pm.expect(p.id).to.be.below(report.rows[i].id)));
         },
     }),
+    ...['orders', 'cancellations', 'absences', 'payments'].map((type) => api('تصدير Excel بالفلاتر المختارة نفسها', 'GET', '/api/v1/reports/{{report_type}}/export', {
+        auth: bearer('admin_token'),
+        pre: new Function(`pm.variables.set('report_type', '${type}');`),
+        description: `ملف Excel لتقرير ${type} بالفلاتر نفسها (من اليمين لليسار، عناوين عربية، المبالغ أعداد صحيحة). في Postman: Send and Download.`,
+        query: [
+            { key: 'from', value: '2026-12-01', disabled: true },
+            { key: 'to', value: '2026-12-31', disabled: true },
+            ...(type === 'cancellations' ? [] : [{ key: 'captain_id', value: '{{captain_id}}', disabled: true }]),
+        ],
+        test: new Function(`
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('an xlsx file', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('spreadsheetml.sheet'));
+            pm.test('downloaded as report-${type}-...xlsx', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.match(/attachment; filename=.?report-${type}-.+\.xlsx/));
+        `),
+    })),
 ]);
 
 // ─────────────────────────────── acceptance scenarios ───────────────────────────────
@@ -992,6 +1008,13 @@ const scenarios = folder('سيناريوهات القبول', [
         }),
         api('الموظف: تقرير الطلبات مرفوض', 'GET', '/api/v1/reports/orders', {
             auth: bearer('staff_token'),
+            test: expectError(403, 'FORBIDDEN'),
+        }),
+        api('الموظف: تصدير التقارير مرفوض', 'GET', '/api/v1/reports/{{report_type}}/export', {
+            auth: bearer('staff_token'),
+            pre() {
+                pm.variables.set('report_type', 'payments');
+            },
             test: expectError(403, 'FORBIDDEN'),
         }),
         api('الموظف: يقرأ الإعدادات التشغيلية', 'GET', '/api/v1/settings/public', {
