@@ -864,6 +864,43 @@ const activityLogs = folder('سجل العمليات', [
     }),
 ]);
 
+const reports = folder('التقارير', [
+    api('تقرير الطلبات حسب الفترة والكابتن', 'GET', '/api/v1/reports/orders', {
+        auth: bearer('admin_token'),
+        description: 'للمدير وحده. الطلبات «تم التوصيل» لكل كابتن: العدد والأجور وحصة المكتب. from/to أيام عمل تبدأ 06:00 حسب وقت إنشاء الطلب؛ بلا فترة = كل الطلبات، وحصة المكتب عندها تساوي total_due في المحاسبة.',
+        query: [
+            { key: 'from', value: '2026-12-01', disabled: true },
+            { key: 'to', value: '2026-12-31', disabled: true },
+            { key: 'captain_id', value: '{{captain_id}}', disabled: true },
+        ],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const report = pm.response.json().data;
+            pm.test('rows and totals', () => pm.expect(report).to.have.all.keys('rows', 'totals'));
+            pm.test('amounts are whole numbers', () => [report.totals, ...report.rows].forEach((row) => {
+                pm.expect(Number.isInteger(row.fees_total)).to.equal(true);
+                pm.expect(Number.isInteger(row.office_share_total)).to.equal(true);
+            }));
+            pm.test('totals are the sum of the rows', () => pm.expect(report.totals.orders_count)
+                .to.equal(report.rows.reduce((sum, row) => sum + row.orders_count, 0)));
+        },
+    }),
+    api('تقرير الإلغاءات حسب السبب والفترة', 'GET', '/api/v1/reports/cancellations', {
+        auth: bearer('admin_token'),
+        description: 'للمدير وحده. عدد الطلبات الملغاة لكل سبب، الأكثر أولًا. from/to أيام عمل تبدأ 06:00.',
+        query: [
+            { key: 'from', value: '2026-12-01', disabled: true },
+            { key: 'to', value: '2026-12-31', disabled: true },
+        ],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const report = pm.response.json().data;
+            pm.test('the cancelled order of the run is counted', () => pm.expect(report.total).to.be.above(0));
+            pm.test('the most frequent first', () => report.rows.slice(1).forEach((row, i) => pm.expect(row.count).to.be.at.most(report.rows[i].count)));
+        },
+    }),
+]);
+
 // ─────────────────────────────── acceptance scenarios ───────────────────────────────
 // Run in order with the Collection Runner / Newman. Each one grows as its
 // endpoints are built (orders, captains, accounting...).
@@ -921,6 +958,10 @@ const scenarios = folder('سيناريوهات القبول', [
             auth: bearer('staff_token'),
             test: expectError(403, 'FORBIDDEN'),
         }),
+        api('الموظف: تقرير الطلبات مرفوض', 'GET', '/api/v1/reports/orders', {
+            auth: bearer('staff_token'),
+            test: expectError(403, 'FORBIDDEN'),
+        }),
         api('الموظف: يقرأ الإعدادات التشغيلية', 'GET', '/api/v1/settings/public', {
             auth: bearer('staff_token'),
             test: expectStatus(200),
@@ -975,7 +1016,7 @@ const collection = {
     },
     auth: bearer('token'),
     event: events({ test: collectionTest }),
-    item: [system, auth, users, settings, customers, captains, orders, accounting, activityLogs, scenarios],
+    item: [system, auth, users, settings, customers, captains, orders, accounting, activityLogs, reports, scenarios],
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];

@@ -1333,6 +1333,14 @@ paths:
     get:
       tags: [التقارير]
       summary: تقرير الطلبات حسب الفترة والكابتن
+      description: |
+        §4.6، شاشة 11. للمدير وحده (`reports.view`). الطلبات «تم التوصيل» فقط، صف لكل كابتن: العدد ومجموع الأجور
+        ومجموع حصة المكتب، الأكثر طلبات أولًا (ثم بالاسم)، و`totals` مجموع الصفوف.
+        - الفترة بأيام العمل حسب وقت إنشاء الطلب، مثل جدول الطلبات: طلب الساعة 02:00 يتبع يوم العمل السابق.
+          `from` وحده = من ذلك اليوم فصاعدًا، و`to` وحده = حتى نهاية ذلك اليوم، وبلا الاثنين = كل الطلبات.
+        - `office_share_total` هو ما على الكابتن للمكتب عن هذه الطلبات: بلا فترة يساوي `total_due` في شاشة المحاسبة،
+          و`orders_count` يساوي `delivered_orders_count`.
+        - يُحسب مع كل طلب بلا كاش، فيظهر فيه أي تعديل فورًا. الكابتن بلا طلبات في الفترة لا يظهر.
       operationId: reportOrders
       x-roles: [admin]
       parameters:
@@ -1357,11 +1365,16 @@ paths:
                         items: { $ref: '#/components/schemas/OrdersReportRow' }
                       totals: { $ref: '#/components/schemas/OrdersReportTotals' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   /reports/cancellations:
     get:
       tags: [التقارير]
       summary: تقرير الإلغاءات حسب السبب والفترة
+      description: |
+        §4.6، شاشة 11. للمدير وحده (`reports.view`). الطلبات الملغاة، صف لكل سبب: العدد، الأكثر أولًا.
+        السبب بلا إلغاء في الفترة لا يظهر، والسبب المُعطَّل يظهر إن أُلغي به طلب في الفترة (`is_active=false`).
+        الفترة بأيام العمل حسب وقت إنشاء الطلب، كتقرير الطلبات. `total` مجموع الصفوف.
       operationId: reportCancellations
       x-roles: [admin]
       parameters:
@@ -1390,6 +1403,7 @@ paths:
                             count: { type: integer }
                       total: { type: integer }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   /reports/absences:
     get:

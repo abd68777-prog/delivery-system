@@ -3510,6 +3510,143 @@
       ]
     },
     {
+      "name": "التقارير",
+      "item": [
+        {
+          "name": "تقرير الطلبات حسب الفترة والكابتن",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const report = pm.response.json().data;",
+                  "pm.test('rows and totals', () => pm.expect(report).to.have.all.keys('rows', 'totals'));",
+                  "pm.test('amounts are whole numbers', () => [report.totals, ...report.rows].forEach((row) => {",
+                  "    pm.expect(Number.isInteger(row.fees_total)).to.equal(true);",
+                  "    pm.expect(Number.isInteger(row.office_share_total)).to.equal(true);",
+                  "}));",
+                  "pm.test('totals are the sum of the rows', () => pm.expect(report.totals.orders_count)",
+                  "    .to.equal(report.rows.reduce((sum, row) => sum + row.orders_count, 0)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/reports/orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reports",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "disabled": true
+                },
+                {
+                  "key": "captain_id",
+                  "value": "{{captain_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "للمدير وحده. الطلبات «تم التوصيل» لكل كابتن: العدد والأجور وحصة المكتب. from/to أيام عمل تبدأ 06:00 حسب وقت إنشاء الطلب؛ بلا فترة = كل الطلبات، وحصة المكتب عندها تساوي total_due في المحاسبة.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "تقرير الإلغاءات حسب السبب والفترة",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const report = pm.response.json().data;",
+                  "pm.test('the cancelled order of the run is counted', () => pm.expect(report.total).to.be.above(0));",
+                  "pm.test('the most frequent first', () => report.rows.slice(1).forEach((row, i) => pm.expect(row.count).to.be.at.most(report.rows[i].count)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/reports/cancellations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reports",
+                "cancellations"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "للمدير وحده. عدد الطلبات الملغاة لكل سبب، الأكثر أولًا. from/to أيام عمل تبدأ 06:00.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "سيناريوهات القبول",
       "description": "تُشغَّل بالترتيب. السيناريوهات 1 و2 و4 و5 تُضاف حين تُبنى الطلبات والكباتن والمحاسبة.",
       "item": [
@@ -4223,6 +4360,52 @@
                     "api",
                     "v1",
                     "activity-logs"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "الموظف: تقرير الطلبات مرفوض",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 403', () => pm.response.to.have.status(403));",
+                      "pm.test('code FORBIDDEN', () => pm.expect(pm.response.json().code).to.equal('FORBIDDEN'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/reports/orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "reports",
+                    "orders"
                   ]
                 },
                 "auth": {
