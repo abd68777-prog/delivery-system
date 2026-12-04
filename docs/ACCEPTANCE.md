@@ -8,8 +8,8 @@ node docs/postman/run.mjs                        # السيناريوهات عل
 ```
 
 **آخر تشغيل (2026-12-04):**
-- `php artisan test`: 476 اختبارًا ناجحًا.
-- Newman: 99 طلبًا و305 فحوص بلا فشل.
+- `php artisan test`: 480 اختبارًا ناجحًا.
+- Newman: 143 طلبًا و414 فحصًا بلا فشل.
 
 **التوثيق لفريق الواجهة:** `/docs` على السيرفر، مثل `https://DOMAIN/docs`، ومحليًا `http://localhost:8000/docs` (أو منفذ `APP_PORT`).
 - الصفحة تعرض العقد نفسه، وفيه المسارات والأمثلة ورموز الرفض وأحداث Reverb، مع تجربة الطلبات.
@@ -128,6 +128,11 @@ node docs/postman/run.mjs                        # السيناريوهات عل
 | رسائل الرفض عربية برمز ثابت | `Unit/ErrorCodeTest`، و`ErrorResponseTest` |
 | API موحّد بإصدار `/api/v1` | كل المسارات، و`PostmanCollectionTest` يطابق العقد والمجموعة |
 | HTTPS | [DEPLOY.md](DEPLOY.md): nginx مع Let's Encrypt، وHTTP يُحوَّل لـ HTTPS |
+| التوكن: موقَّع من Clerk، بمُصدِرها و`azp` الواجهة، وله انتهاء | `Auth/ClerkAuthenticationTest::requests_without_a_valid_token_are_unauthenticated` |
+| ملفات Excel: النص يُكتب نصًا، لا صيغة (formula injection) | `ReportExportTest::text_typed_by_users_is_written_as_text_never_as_a_formula` |
+| `/docs`: سكربت مثبّت ببصمة، وCSP لا تسمح بالاتصال بغير السيرفر | `DocsTest::the_script_is_pinned_and_the_page_talks_to_this_server_only` |
+| الإحصائيات: الفترة سنة على الأكثر، فلا طلب يستهلك ذاكرة السيرفر | `StatsTest::the_period_is_at_most_a_year` |
+| لا N+1: أي علاقة تُحمَّل كسولًا ترمي خطأ خارج الإنتاج | `Model::preventLazyLoading` في `AppServiceProvider`، وكل الاختبارات تمرّ معه |
 
 ## ما يبقى بعد النشر
 

@@ -12,6 +12,7 @@ use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PHPUnit\Framework\Attributes\Test;
@@ -121,6 +122,28 @@ class ReportExportTest extends TestCase
         ], $this->cells($this->sheet('absences', ['from' => '2026-12-01', 'to' => '2026-12-04'])));
 
         $this->assertSame(['الكابتن', 'أحمد', 'المجموع'], array_column($this->cells($this->sheet('absences', ['captain_id' => $this->ahmad->id])), 0));
+    }
+
+    #[Test]
+    public function text_typed_by_users_is_written_as_text_never_as_a_formula(): void
+    {
+        // A note or a name (the Clerk name is the user's own) that looks like a formula.
+        $staff = User::factory()->create(['name' => '@SUM(1+1)']);
+        $formula = '=HYPERLINK("http://example.com","اضغط هنا")';
+        CaptainAbsence::factory()->for($this->ahmad)->create([
+            'work_day' => '2026-12-03', 'note' => $formula, 'recorded_by' => $staff->id,
+            'created_at' => $this->at('2026-12-03 07:30'),
+        ]);
+
+        $sheet = $this->sheet('absences', ['from' => '2026-12-03', 'to' => '2026-12-03']);
+
+        foreach (['D2' => $formula, 'E2' => '@SUM(1+1)', 'B2' => '0944111111'] as $cell => $text) {
+            $this->assertSame(DataType::TYPE_STRING, $sheet->getCell($cell)->getDataType(), $cell);
+            $this->assertSame($text, $sheet->getCell($cell)->getValue());
+        }
+
+        // Numbers stay numbers.
+        $this->assertSame(DataType::TYPE_NUMERIC, $sheet->getCell('C3')->getDataType());
     }
 
     #[Test]

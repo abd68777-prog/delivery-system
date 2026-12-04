@@ -5,21 +5,29 @@ namespace App\Exports;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
+use Maatwebsite\Excel\DefaultValueBinder;
 use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
  * One report as an Excel sheet (SRS §4.6): right to left, Arabic headings,
  * amounts as whole numbers (new Syrian pounds). Rows to strike through
  * (cancelled payments) and a totals row are marked by their index in $rows.
+ *
+ * Every text is written as text: a note or a name that starts with "=", "+",
+ * "-" or "@" is never turned into a formula when the admin opens the file
+ * (formula injection). Numbers stay numbers.
  */
-final class ReportExport implements FromArray, ShouldAutoSize, WithColumnFormatting, WithEvents, WithHeadings, WithStrictNullComparison, WithStyles, WithTitle
+final class ReportExport extends DefaultValueBinder implements FromArray, ShouldAutoSize, WithColumnFormatting, WithCustomValueBinder, WithEvents, WithHeadings, WithStrictNullComparison, WithStyles, WithTitle
 {
     /**
      * @param  list<string>  $headings
@@ -36,6 +44,17 @@ final class ReportExport implements FromArray, ShouldAutoSize, WithColumnFormatt
         private readonly array $struckRows = [],
         private readonly ?int $totalRow = null,
     ) {}
+
+    public function bindValue(Cell $cell, mixed $value): bool
+    {
+        if (is_string($value)) {
+            $cell->setValueExplicit($value, DataType::TYPE_STRING);
+
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
+    }
 
     /**
      * @return list<list<int|string|null>>

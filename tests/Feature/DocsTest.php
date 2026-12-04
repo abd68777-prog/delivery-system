@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\DocsController;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -18,6 +19,25 @@ class DocsTest extends TestCase
             ->assertHeader('Content-Type', 'text/html; charset=utf-8')
             ->assertSee(route('docs.contract'), false)
             ->assertSee('@scalar/api-reference', false);
+    }
+
+    #[Test]
+    public function the_script_is_pinned_and_the_page_talks_to_this_server_only(): void
+    {
+        $response = $this->get('/docs')->assertOk();
+
+        // One exact version, refused by the browser if the CDN file changes.
+        $this->assertMatchesRegularExpression('#@scalar/api-reference@\d+\.\d+\.\d+/#', DocsController::SCALAR_SCRIPT);
+        $response->assertSee('src="'.DocsController::SCALAR_SCRIPT.'" integrity="'.DocsController::SCALAR_INTEGRITY.'" crossorigin="anonymous"', false);
+
+        $policy = (string) $response->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("connect-src 'self'", $policy);
+        $this->assertStringContainsString("frame-ancestors 'none'", $policy);
+
+        // The inline script runs by its nonce only, a new one on every page.
+        $this->assertSame(1, preg_match("/'nonce-([^']+)'/", $policy, $nonce));
+        $this->assertSame(2, substr_count((string) $response->getContent(), 'nonce="'.$nonce[1].'"'));
+        $this->assertStringNotContainsString($nonce[1], (string) $this->get('/docs')->headers->get('Content-Security-Policy'));
     }
 
     #[Test]

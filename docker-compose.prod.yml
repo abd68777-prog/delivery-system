@@ -6,8 +6,8 @@
 #   ./deploy.sh              build, start, migrate, first certificate, check
 #
 # No Supervisor and no cron: Docker restarts every service that stops
-# (restart: unless-stopped, also after a reboot), "queue" and "reverb" are
-# long-running services, and "scheduler" runs schedule:work (every minute).
+# (restart: unless-stopped, also after a reboot), "realtime", "queue" and
+# "reverb" are long-running services, and "scheduler" runs schedule:work.
 name: delivery
 
 x-app-env: &app-env
@@ -65,10 +65,20 @@ services:
       mysql: { condition: service_healthy }
       redis: { condition: service_healthy }
 
+  # Reverb events only, so an update reaches the devices without waiting
+  # behind other jobs (SRS §7: under two seconds).
+  realtime:
+    <<: *app
+    command: php artisan queue:work --queue=realtime --sleep=1 --tries=3 --max-time=3600
+    depends_on: [app]
+
+  # Everything else, and the realtime queue too when it has nothing to do.
+  # More workers for a busier office: QUEUE_WORKERS in .env.
   queue:
     <<: *app
-    # The realtime queue first (broadcast events), then everything else.
-    command: php artisan queue:work --queue=realtime,default --sleep=3 --tries=3 --max-time=3600
+    command: php artisan queue:work --queue=default,realtime --sleep=3 --tries=3 --max-time=3600
+    deploy:
+      replicas: ${QUEUE_WORKERS:-1}
     depends_on: [app]
 
   scheduler:
@@ -132,7 +142,13 @@ services:
     image: mysql:8.4
     restart: unless-stopped
     # Damascus is UTC+3 all year (no daylight saving since 2022).
-    command: ["--default-time-zone=+03:00"]
+    # The buffer pool keeps the tables and indexes in memory as the data
+    # grows (MYSQL_BUFFER_POOL, about half of the server's memory at most).
+    # Connections: 20 PHP-FPM workers, the queue workers and the scheduler.
+    command:
+      - --default-time-zone=+03:00
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL:-512M}
+      - --max-connections=${MYSQL_MAX_CONNECTIONS:-100}
     environment:
       TZ: Asia/Damascus
       MYSQL_DATABASE: ${DB_DATABASE:?Set DB_DATABASE in .env}

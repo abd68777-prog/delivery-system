@@ -8,13 +8,16 @@
 </head>
 <body>
     <div id="app"></div>
-    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
-    <script>
+    {{-- Pinned and checked by its hash (DocsController::SCALAR_INTEGRITY). --}}
+    <script src="{{ $script }}" integrity="{{ $integrity }}" crossorigin="anonymous" nonce="{{ $nonce }}"></script>
+    <script nonce="{{ $nonce }}">
         // "Try it" sends the requests to this same server, whatever its domain.
         Scalar.createApiReference('#app', {
             url: @json(route('docs.contract'), JSON_UNESCAPED_SLASHES),
             servers: [{ url: window.location.origin + '/api/v1' }],
             hideClientButton: false,
+            withDefaultFonts: false,
+            telemetry: false,
         });
     </script>
 </body>

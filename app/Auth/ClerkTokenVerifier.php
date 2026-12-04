@@ -32,7 +32,9 @@ class ClerkTokenVerifier
 
         $claims = $this->decode($token, $issuer);
 
+        // A token must expire: php-jwt checks "exp" only when it is there.
         if ($claims === null
+            || ! is_int($claims['exp'] ?? null)
             || ($claims['iss'] ?? null) !== $issuer
             || ! is_string($claims['sub'] ?? null)
             || $claims['sub'] === '') {

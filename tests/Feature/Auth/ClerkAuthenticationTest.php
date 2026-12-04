@@ -62,6 +62,18 @@ class ClerkAuthenticationTest extends TestCase
     }
 
     #[Test]
+    public function a_long_clerk_name_is_cut_to_fit(): void
+    {
+        $user = User::factory()->create(['email' => 'long@example.com', 'name' => null]);
+
+        $this->withClerkToken(['sub' => 'user_long', 'email' => 'long@example.com', 'email_verified' => true, 'name' => str_repeat('ب', 300)])
+            ->getJson('/api/v1/me')
+            ->assertOk();
+
+        $this->assertSame(str_repeat('ب', 100), $user->fresh()->name);
+    }
+
+    #[Test]
     public function an_unverified_email_is_never_linked(): void
     {
         $user = User::factory()->create(['email' => 'driver@example.com']);
@@ -170,6 +182,12 @@ class ClerkAuthenticationTest extends TestCase
             'expired' => $this->clerkToken(['sub' => 'user_abc', 'exp' => time() - 120, 'iat' => time() - 180, 'nbf' => time() - 180]),
             'wrong issuer' => $this->clerkToken(['sub' => 'user_abc', 'iss' => 'https://evil.clerk.accounts.dev']),
             'wrong azp' => $this->clerkToken(['sub' => 'user_abc', 'azp' => 'https://evil.example']),
+            'never expires' => JWT::encode(
+                ['iss' => self::CLERK_ISSUER, 'sub' => 'user_abc', 'azp' => self::FRONTEND_ORIGIN, 'iat' => time()],
+                $this->clerkPrivateKey(),
+                'RS256',
+                'test-kid',
+            ),
             'forged payload' => "{$header}.{$forgedPayload}.{$signature}",
             'HS256 with public key' => JWT::encode(
                 ['iss' => self::CLERK_ISSUER, 'sub' => 'user_abc', 'exp' => time() + 60],

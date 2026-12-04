@@ -77,7 +77,7 @@ cd delivery-system
 
 | بدل | الخدمة |
 |---|---|
-| Supervisor للطابور | `queue`: `queue:work --queue=realtime,default`. `--max-time=3600` يعيد تشغيله كل ساعة لتحرير الذاكرة. |
+| Supervisor للطابور | `realtime`: أحداث Reverb وحدها، فلا ينتظر التحديث اللحظي خلف شغل آخر. و`queue`: باقي الشغل (`default,realtime`). `--max-time=3600` يعيد تشغيلهما كل ساعة لتحرير الذاكرة. |
 | Supervisor لـ Reverb | `reverb`: `reverb:start` على 8080، داخل الشبكة فقط، وnginx يمرّر له `/app`. |
 | cron للـ Scheduler | `scheduler`: `schedule:work`، يشغّل المهام المجدولة كل دقيقة. |
 | تجديد الشهادة | `certbot`: `certbot renew` مرتين يوميًا. nginx يعيد تحميل الشهادة كل 6 ساعات. |
@@ -110,7 +110,7 @@ docker compose -f docker-compose.prod.yml ps         # كل الخدمات Up، 
 
 ```bash
 docker compose -f docker-compose.prod.yml logs -f --tail=100 app nginx    # الطلبات والأخطاء
-docker compose -f docker-compose.prod.yml logs -f queue reverb            # البث اللحظي
+docker compose -f docker-compose.prod.yml logs -f realtime queue reverb   # البث اللحظي
 docker compose -f docker-compose.prod.yml exec app tail -f storage/logs/laravel-$(date +%F).log
 ```
 
@@ -120,6 +120,32 @@ docker compose -f docker-compose.prod.yml exec app tail -f storage/logs/laravel-
 | الـ API يرجع 401 لكل طلب | `CLERK_ISSUER` أو `CLERK_JWT_KEY` ليسا لنسخة Clerk الإنتاجية. |
 | WebSocket يُرفض (4009) | `FRONTEND_URL` لا يطابق دومين الواجهة حرفيًا (`https://` بلا `/` في الآخر). |
 | فشل طلب الشهادة | سجل DNS لم يصل بعد، أو المنفذ 80 مغلق. |
+
+## لما يكبر الشغل
+
+الكود جاهز لبيانات أكبر: القوائم والتقارير والإحصائيات بعدد ثابت من الاستعلامات على فهارس. الذي يُرفع مع زيادة الأجهزة والبيانات هو الإعدادات:
+
+| العَرَض | ماذا يُرفع | أين |
+|---|---|---|
+| الطلبات تبطؤ حين تعمل أجهزة كثيرة معًا | عدد عمّال PHP-FPM `pm.max_children` (20). كل عامل ~30–60MB | `docker/php/www.conf`، ثم `./deploy.sh --no-pull` |
+| 429 «طلبات كثيرة» في المكتب | `API_RATE_LIMIT` (طلبات بالدقيقة لكل IP، والمكتب كله IP واحد) | `.env` |
+| التصدير أو الأعمال الخلفية تتأخر | `QUEUE_WORKERS` (عمّال `queue`، والتحديث اللحظي له عامله `realtime`) | `.env` |
+| التقارير تبطؤ مع كِبَر البيانات | `MYSQL_BUFFER_POOL` (512M): حتى نصف ذاكرة السيرفر | `.env` |
+| MySQL يرفض اتصالات | `MYSQL_MAX_CONNECTIONS` (100): أكبر من عمّال FPM + الطوابير | `.env` |
+
+بعد تعديل `.env`: `docker compose -f docker-compose.prod.yml up -d`.
+
+## الحماية
+
+- **HTTPS فقط:** HTTP يُحوَّل لـ HTTPS، وHSTS سنة.
+- **الهيدرز:** `X-Frame-Options` و`X-Content-Type-Options` و`Referrer-Policy` و`Permissions-Policy`، وnginx لا يكشف إصداره.
+- **ما هو مفتوح للإنترنت:** 80 و443 فقط. MySQL وRedis وReverb داخل شبكة Docker. من Reverb يمرّ `/app/` (WebSocket) فقط، وواجهته `/apps/` لا تُفتح للخارج.
+- **أكبر طلب 5MB:** الشعار 2MB على الأكثر.
+- **`/docs`:**
+  - السكربت مثبّت بإصدار وبصمة (SRI) في `DocsController`، وCSP تمنع الصفحة من الاتصال بغير السيرفر.
+  - **للتحديث:** غيّر الإصدار ثم البصمة:
+    `curl -sL <الرابط> | openssl dgst -sha384 -binary | openssl base64 -A`
+- **الأوامر المدمّرة ممنوعة في الإنتاج:** `migrate:fresh` و`db:wipe` وأمثالها ترفض العمل (`DB::prohibitDestructiveCommands`).
 
 ## الرجوع لإصدار سابق
 

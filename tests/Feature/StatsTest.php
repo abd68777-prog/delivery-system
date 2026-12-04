@@ -203,6 +203,19 @@ class StatsTest extends TestCase
     }
 
     #[Test]
+    public function the_period_is_at_most_a_year(): void
+    {
+        $this->assertCount(366, $this->stats(['from' => '2025-12-04', 'to' => '2026-12-04'])['daily']);
+
+        foreach ([['from' => '2025-12-03', 'to' => '2026-12-04'], ['from' => '0001-01-01', 'to' => '9999-12-31'], ['from' => '2024-01-01']] as $query) {
+            $this->actingAsClerkUser($this->admin)
+                ->getJson('/api/v1/stats?'.http_build_query($query))
+                ->assertUnprocessable()
+                ->assertJsonPath('errors.to.0', 'فترة الإحصائيات أطول من 366 يومًا. اختر فترة سنة أو أقل.');
+        }
+    }
+
+    #[Test]
     public function the_statistics_need_a_token(): void
     {
         $this->getJson('/api/v1/stats')->assertUnauthorized();

@@ -17,10 +17,12 @@ use App\Models\Setting;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -40,6 +42,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Outside production a lazily loaded relation (an N+1 query) or an
+        // attribute that is not fillable throws, so the tests catch them.
+        Model::preventLazyLoading(! $this->app->isProduction());
+        Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
+
+        // migrate:fresh, db:wipe and the like refuse to run on the real data.
+        DB::prohibitDestructiveCommands($this->app->isProduction());
+
         // The "clerk" guard: Bearer token from Clerk, verified on every request.
         Auth::viaRequest('clerk', fn ($request) => $this->app->make(ClerkUserResolver::class)($request));
 

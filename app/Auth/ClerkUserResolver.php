@@ -21,6 +21,9 @@ use Illuminate\Support\Str;
  */
 class ClerkUserResolver
 {
+    /** The users.name limit of the users screen (StoreUserRequest). */
+    private const NAME_LENGTH = 100;
+
     public function __construct(private readonly ClerkTokenVerifier $verifier) {}
 
     public function __invoke(Request $request): ?User
@@ -77,7 +80,7 @@ class ClerkUserResolver
             $user->clerk_id = $claims['sub'];
 
             if (blank($user->name) && is_string($claims['name'] ?? null) && trim($claims['name']) !== '') {
-                $user->name = trim($claims['name']);
+                $user->name = mb_substr(trim($claims['name']), 0, self::NAME_LENGTH);
             }
 
             $user->save();

@@ -6,6 +6,7 @@
 server {
     listen 80;
     server_name ${DOMAIN};
+    server_tokens off;
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -20,6 +21,7 @@ server {
     listen 443 ssl;
     http2 on;
     server_name ${DOMAIN};
+    server_tokens off;
 
     ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
@@ -28,12 +30,15 @@ server {
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 1d;
 
-    client_max_body_size 25M;
+    # The largest upload is the office logo (2MB).
+    client_max_body_size 5M;
     charset utf-8;
 
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
     # Resolve the containers per request (Docker DNS): nginx starts and keeps
     # running while one of them is being recreated, or before the frontend exists.
@@ -70,8 +75,9 @@ server {
     }
 
     # Reverb (WebSocket, Pusher protocol): wss://${DOMAIN}/app/{key} for the
-    # browsers, /apps/ for its HTTP API.
-    location ~ ^/apps?/ {
+    # browsers. Its HTTP API (/apps/) stays inside Docker: Laravel publishes
+    # to the reverb container directly.
+    location ^~ /app/ {
         set $reverb_upstream reverb:8080;
         proxy_pass http://$reverb_upstream;
         proxy_http_version 1.1;

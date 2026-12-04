@@ -26,6 +26,9 @@ class StatsService
     /** The default period: the last 30 work days, today included. */
     public const DEFAULT_DAYS = 30;
 
+    /** The longest period: a year (the daily curve has one entry per day). */
+    public const MAX_DAYS = 366;
+
     private const TOP = 10;
 
     public function __construct(
@@ -39,9 +42,7 @@ class StatsService
      */
     public function snapshot(?string $from, ?string $to): array
     {
-        $last = $to !== null ? CarbonImmutable::parse($to) : $this->workDay->current();
-        $first = $from !== null ? CarbonImmutable::parse($from) : $last->subDays(self::DEFAULT_DAYS - 1);
-        $last = $last->max($first); // only "from", in the future: that one day
+        [$first, $last] = $this->period($from, $to);
         $days = (int) $first->diffInDays($last) + 1;
 
         [$start, $end] = $this->workDay->rangeBetween($first, $last);
@@ -68,6 +69,20 @@ class StatsService
             ],
             'customers' => $this->customers($start, $end),
         ];
+    }
+
+    /**
+     * The first and last work days of the period: the last 30 work days by
+     * default, and only "from" in the future is that one day.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public function period(?string $from, ?string $to): array
+    {
+        $last = $to !== null ? CarbonImmutable::parse($to) : $this->workDay->current();
+        $first = $from !== null ? CarbonImmutable::parse($from) : $last->subDays(self::DEFAULT_DAYS - 1);
+
+        return [$first, $last->max($first)];
     }
 
     /**
