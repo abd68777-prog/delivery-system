@@ -1009,7 +1009,280 @@ const reports = folder('التقارير', [
 // Run in order with the Collection Runner / Newman. Each one grows as its
 // endpoints are built (orders, captains, accounting...).
 
+// ── Acceptance scenarios 1, 2, 4 and 5 (each makes its own customer and
+// captains, so it runs on its own after signing in). Variables start with s_.
+
+const newMobile = (key, prefix) => new Function(`
+    pm.environment.set('${key}', '${prefix}' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));
+`);
+
+const newUuid = (key) => new Function(`pm.environment.set('${key}', pm.variables.replaceIn('{{$guid}}'));`);
+
+function scenarioCustomer(prefix) {
+    return [
+        api('إضافة زبون', 'POST', '/api/v1/customers', {
+            auth: bearer('staff_token'),
+            pre: newMobile(`${prefix}_mobile`, '0945'),
+            body: { name: 'زبون السيناريو', mobile: `{{${prefix}_mobile}}` },
+            test: new Function(`
+                pm.test('status 201', () => pm.response.to.have.status(201));
+                pm.environment.set('${prefix}_customer_id', pm.response.json().data.id);
+            `),
+        }),
+        api('إضافة عنوان للزبون', 'POST', `/api/v1/customers/{{${prefix}_customer_id}}/addresses`, {
+            auth: bearer('staff_token'),
+            body: { text: 'المزة، بناية 7، طابق 2' },
+            test: new Function(`
+                pm.test('status 201', () => pm.response.to.have.status(201));
+                pm.environment.set('${prefix}_address_id', pm.response.json().data.id);
+            `),
+        }),
+    ];
+}
+
+function scenarioCaptain(key, name) {
+    return api('إضافة كابتن', 'POST', '/api/v1/captains', {
+        auth: bearer('admin_token'),
+        pre: newMobile(`${key}_mobile`, '0934'),
+        body: { name, mobile: `{{${key}_mobile}}` },
+        test: new Function(`
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.environment.set('${key}', pm.response.json().data.id);
+        `),
+    });
+}
+
+/** A new order of the scenario's customer, optionally with a captain. */
+function scenarioOrder(name, prefix, { captain, confirmBusy, save, test }) {
+    const body = { client_uuid: `{{${prefix}_uuid}}`, customer_id: `{{${prefix}_customer_id}}`, address_id: `{{${prefix}_address_id}}`, body: 'ربطة خبز وكيلو لبن' };
+    if (captain) body.captain_id = `{{${captain}}}`;
+    if (confirmBusy) body.confirm_busy = true;
+
+    return api(name, 'POST', '/api/v1/orders', {
+        auth: bearer('staff_token'),
+        pre: newUuid(`${prefix}_uuid`),
+        body,
+        test: test ?? new Function(`
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            const order = pm.response.json().data;
+            ${save ? `pm.environment.set('${save}', order.id); pm.environment.set('${save}_updated_at', order.updated_at);` : ''}
+        `),
+    });
+}
+
+const lifecycle = folder('1. دورة حياة الطلب كاملة', [
+    signIn('دخول كمدير', 'admin'),
+    signIn('دخول كموظف', 'staff'),
+    api('البحث عن زبون برقم الموبايل (شاشة الطلب الجديد)', 'GET', '/api/v1/customers/lookup', {
+        auth: bearer('staff_token'),
+        description: 'رقم جديد = 404 CUSTOMER_NOT_FOUND، فتظهر خانة الاسم.',
+        pre: newMobile('s1_mobile', '0945'),
+        query: [{ key: 'mobile', value: '{{s1_mobile}}' }],
+        test: expectError(404, 'CUSTOMER_NOT_FOUND'),
+    }),
+    api('إضافة زبون', 'POST', '/api/v1/customers', {
+        auth: bearer('staff_token'),
+        body: { name: 'أبو خالد', mobile: '{{s1_mobile}}' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.environment.set('s1_customer_id', pm.response.json().data.id);
+        },
+    }),
+    api('إضافة عنوان للزبون', 'POST', '/api/v1/customers/{{s1_customer_id}}/addresses', {
+        auth: bearer('staff_token'),
+        body: { label: 'بيت', text: 'مشروع دمر، جزيرة 4، بناية 12' },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.environment.set('s1_address_id', pm.response.json().data.id);
+        },
+    }),
+    scenarioCaptain('s1_captain_id', 'كابتن دورة الحياة'),
+    scenarioOrder('إنشاء طلب', 's1', {
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            const order = pm.response.json().data;
+            pm.test('NEW', () => pm.expect(order.status).to.equal('NEW'));
+            pm.environment.set('s1_order_id', order.id);
+        },
+    }),
+    api('إسناد كابتن لطلب في قائمة الانتظار (NEW → CAPTAIN_WITH)', 'POST', '/api/v1/orders/{{s1_order_id}}/assign', {
+        auth: bearer('staff_token'),
+        body: { captain_id: '{{s1_captain_id}}' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const order = pm.response.json().data;
+            pm.test('CAPTAIN_WITH', () => pm.expect(order.status).to.equal('CAPTAIN_WITH'));
+            pm.environment.set('s1_updated_at', order.updated_at);
+        },
+    }),
+    api('تعديل الطلب (النص، العنوان، الملاحظات، الأجرة)', 'PATCH', '/api/v1/orders/{{s1_order_id}}', {
+        auth: bearer('staff_token'),
+        description: 'مكان أبعد: أجرة أعلى، فيأخذ الطلب إشارة «أجرة معدّلة».',
+        body: { updated_at: '{{s1_updated_at}}', fee: 250 },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const order = pm.response.json().data;
+            pm.test('fee_modified', () => pm.expect(order.fee_modified).to.equal(true));
+            pm.test('fee 250', () => pm.expect(order.fee).to.equal(250));
+        },
+    }),
+    api('تم التوصيل (CAPTAIN_WITH → DELIVERED)', 'POST', '/api/v1/orders/{{s1_order_id}}/deliver', {
+        auth: bearer('staff_token'),
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const order = pm.response.json().data;
+            pm.test('DELIVERED', () => pm.expect(order.status).to.equal('DELIVERED'));
+            pm.environment.set('s1_updated_at', order.updated_at);
+        },
+    }),
+    api('تعديل الطلب (النص، العنوان، الملاحظات، الأجرة)', 'PATCH', '/api/v1/orders/{{s1_order_id}}', {
+        auth: bearer('staff_token'),
+        description: 'بعد الإغلاق لا تعديل: 409 ORDER_FINAL.',
+        body: { updated_at: '{{s1_updated_at}}', notes: 'تعديل بعد الإغلاق' },
+        test: expectError(409, 'ORDER_FINAL'),
+    }),
+], 'موظف: زبون جديد (404) ← زبون وعنوان ← طلب NEW ← إسناد ← أجرة معدّلة ← تم التوصيل ← لا تعديل بعده (ORDER_FINAL).');
+
+const captainLimit = folder('2. الحد الأقصى للكابتن', [
+    signIn('دخول كمدير', 'admin'),
+    signIn('دخول كموظف', 'staff'),
+    api('الإعدادات التشغيلية اللازمة للدورين', 'GET', '/api/v1/settings/public', {
+        auth: bearer('staff_token'),
+        description: 'الحد 2 (عُيّن في فولدر الإعدادات، وهو القيمة الابتدائية).',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('limit 2', () => pm.expect(pm.response.json().data.max_open_orders_per_captain).to.equal(2));
+        },
+    }),
+    ...scenarioCustomer('s2'),
+    scenarioCaptain('s2_captain_id', 'كابتن الحد الأقصى'),
+    scenarioOrder('إنشاء طلب', 's2', {
+        captain: 's2_captain_id',
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.test('with the captain', () => pm.expect(pm.response.json().data.status).to.equal('CAPTAIN_WITH'));
+        },
+    }),
+    scenarioOrder('إنشاء طلب', 's2', {
+        captain: 's2_captain_id',
+        test: expectError(409, 'CAPTAIN_BUSY_CONFIRM_REQUIRED'),
+    }),
+    scenarioOrder('إنشاء طلب', 's2', {
+        captain: 's2_captain_id',
+        confirmBusy: true,
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            pm.test('busy captain: the invoice goes on WhatsApp', () => pm.expect(pm.response.json().data.delivery_method).to.equal('whatsapp'));
+        },
+    }),
+    scenarioOrder('إنشاء طلب', 's2', {
+        captain: 's2_captain_id',
+        confirmBusy: true,
+        test: expectError(409, 'CAPTAIN_LIMIT_REACHED'),
+    }),
+], 'كابتن بحد 2: الأول يُقبل، الثاني يحتاج confirm_busy، الثالث 409 CAPTAIN_LIMIT_REACHED ولا يُحفظ.');
+
+const accountingScenario = folder('4. المحاسبة وقفل الطلبات', [
+    signIn('دخول كمدير', 'admin'),
+    signIn('دخول كموظف', 'staff'),
+    ...scenarioCustomer('s4'),
+    scenarioCaptain('s4_captain_id', 'كابتن المحاسبة'),
+    scenarioOrder('إنشاء طلب', 's4', { captain: 's4_captain_id', save: 's4_order_id' }),
+    api('تعديل حصة المكتب على طلب بعينه', 'PATCH', '/api/v1/orders/{{s4_order_id}}/office-share', {
+        auth: bearer('admin_token'),
+        body: { office_share: 100, updated_at: '{{s4_order_id_updated_at}}' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+        },
+    }),
+    api('تم التوصيل (CAPTAIN_WITH → DELIVERED)', 'POST', '/api/v1/orders/{{s4_order_id}}/deliver', {
+        auth: bearer('staff_token'),
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+        },
+    }),
+    api('تسجيل دفعة من الكابتن', 'POST', '/api/v1/accounting/captains/{{s4_captain_id}}/payments', {
+        auth: bearer('admin_token'),
+        description: 'دفعة جزئية 40 من 100: يبقى 60، ويُقفل الطلب المحسوب.',
+        pre: newUuid('s4_payment_uuid'),
+        body: { client_uuid: '{{s4_payment_uuid}}', amount: 40 },
+        test() {
+            pm.test('status 201', () => pm.response.to.have.status(201));
+            const account = pm.response.json().data;
+            pm.test('60 left', () => pm.expect(account.balance).to.equal(60));
+            pm.environment.set('s4_payment_id', account.payments.find((p) => !p.is_cancelled).id);
+        },
+    }),
+    api('إعادة فتح طلب مُوصل (DELIVERED → CAPTAIN_WITH)', 'POST', '/api/v1/orders/{{s4_order_id}}/reopen', {
+        auth: bearer('admin_token'),
+        description: 'الطلب محسوب في دفعة: 409 ORDER_LOCKED.',
+        test: expectError(409, 'ORDER_LOCKED'),
+    }),
+    api('تسجيل دفعة من الكابتن', 'POST', '/api/v1/accounting/captains/{{s4_captain_id}}/payments', {
+        auth: bearer('admin_token'),
+        description: 'أكثر من الرصيد (60): 409 PAYMENT_EXCEEDS_BALANCE، فلا رصيد سالب.',
+        pre: newUuid('s4_payment_uuid'),
+        body: { client_uuid: '{{s4_payment_uuid}}', amount: 61 },
+        test: expectError(409, 'PAYMENT_EXCEEDS_BALANCE'),
+    }),
+    api('إلغاء آخر دفعة سُجّلت خطأ', 'POST', '/api/v1/accounting/captains/{{s4_captain_id}}/payments/cancel-last', {
+        auth: bearer('admin_token'),
+        body: { payment_id: '{{s4_payment_id}}', reason: 'سُجّل المبلغ خطأ' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const account = pm.response.json().data;
+            pm.test('the balance is back', () => pm.expect(account.balance).to.equal(100));
+            pm.test('kept struck through', () => pm.expect(account.payments.find((p) => p.id === Number(pm.environment.get('s4_payment_id'))).is_cancelled).to.equal(true));
+        },
+    }),
+    api('إعادة فتح طلب مُوصل (DELIVERED → CAPTAIN_WITH)', 'POST', '/api/v1/orders/{{s4_order_id}}/reopen', {
+        auth: bearer('admin_token'),
+        description: 'بعد إلغاء الدفعة انفتح الطلب: إعادة الفتح تُقبل.',
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('with the captain again', () => pm.expect(pm.response.json().data.status).to.equal('CAPTAIN_WITH'));
+        },
+    }),
+], 'حصة 100 ← دفعة 40 تقفل الطلب ← إعادة الفتح ORDER_LOCKED ← دفعة أكبر من الرصيد مرفوضة ← إلغاء آخر دفعة يفتح الطلب.');
+
+const absenceScenario = folder('5. الغياب', [
+    signIn('دخول كمدير', 'admin'),
+    signIn('دخول كموظف', 'staff'),
+    ...scenarioCustomer('s5'),
+    scenarioCaptain('s5_captain_id', 'كابتن الغياب'),
+    scenarioOrder('إنشاء طلب', 's5', { captain: 's5_captain_id', save: 's5_order_id' }),
+    api('تسجيل «غائب اليوم»', 'POST', '/api/v1/captains/{{s5_captain_id}}/absent', {
+        auth: bearer('staff_token'),
+        description: 'معه طلب مفتوح: 409 CAPTAIN_HAS_OPEN_ORDER.',
+        body: { note: 'مريض' },
+        test: expectError(409, 'CAPTAIN_HAS_OPEN_ORDER'),
+    }),
+    api('تم التوصيل (CAPTAIN_WITH → DELIVERED)', 'POST', '/api/v1/orders/{{s5_order_id}}/deliver', {
+        auth: bearer('staff_token'),
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+        },
+    }),
+    api('تسجيل «غائب اليوم»', 'POST', '/api/v1/captains/{{s5_captain_id}}/absent', {
+        auth: bearer('staff_token'),
+        body: { note: 'مريض' },
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('absent', () => pm.expect(pm.response.json().data.status).to.equal('absent'));
+        },
+    }),
+    api('تسجيل «حضر» لكابتن غائب', 'POST', '/api/v1/captains/{{s5_captain_id}}/present', {
+        auth: bearer('staff_token'),
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            pm.test('available again', () => pm.expect(pm.response.json().data.status).to.equal('available'));
+        },
+    }),
+], 'غياب كابتن معه طلب مفتوح مرفوض ← بعد التوصيل: غياب ثم حضور.');
+
 const scenarios = folder('سيناريوهات القبول', [
+    lifecycle,
+    captainLimit,
     folder('3. الصلاحيات', [
         signIn('دخول كمدير', 'admin'),
         signIn('دخول كموظف', 'staff'),
@@ -1118,7 +1391,9 @@ const scenarios = folder('سيناريوهات القبول', [
             },
         }),
     ], 'انقطاع الشبكة أو ضغطة مزدوجة: الطلب لا يتكرر.'),
-], 'تُشغَّل بالترتيب. السيناريوهات 1 و2 و4 و5 تُضاف حين تُبنى الطلبات والكباتن والمحاسبة.');
+    accountingScenario,
+    absenceScenario,
+], 'تُشغَّل بالترتيب بعد باقي الفولدرات (Collection Runner أو npm run postman). كل سيناريو ينشئ زبونه وكباتنه.');
 
 // ─────────────────────────────── write ───────────────────────────────
 
@@ -1135,7 +1410,9 @@ const collection = {
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];
-const saved = ['me_id', 'user_id', 'cancel_reason_id', 'active_cancel_reason_id', 'area_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_number', 'order_updated_at', 'order_customer_id', 'order_address_id', 'captain2_id', 'captain2_mobile'];
+const saved = ['me_id', 'user_id', 'cancel_reason_id', 'active_cancel_reason_id', 'area_id', 'customer_id', 'customer_mobile', 'address_id', 'captain_id', 'captain_mobile', 'order_client_uuid', 'order_id', 'order_number', 'order_updated_at', 'order_customer_id', 'order_address_id', 'captain2_id', 'captain2_mobile',
+    ...['s1', 's2', 's4', 's5'].flatMap((s) => [`${s}_mobile`, `${s}_customer_id`, `${s}_address_id`, `${s}_uuid`, `${s}_captain_id`, `${s}_captain_id_mobile`]),
+    's1_order_id', 's1_updated_at', 's4_order_id', 's4_order_id_updated_at', 's4_payment_uuid', 's4_payment_id', 's5_order_id', 's5_order_id_updated_at'];
 
 function environment(id, name, baseUrl) {
     return {

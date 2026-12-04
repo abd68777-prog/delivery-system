@@ -4315,8 +4315,1450 @@
     },
     {
       "name": "سيناريوهات القبول",
-      "description": "تُشغَّل بالترتيب. السيناريوهات 1 و2 و4 و5 تُضاف حين تُبنى الطلبات والكباتن والمحاسبة.",
+      "description": "تُشغَّل بالترتيب بعد باقي الفولدرات (Collection Runner أو npm run postman). كل سيناريو ينشئ زبونه وكباتنه.",
       "item": [
+        {
+          "name": "1. دورة حياة الطلب كاملة",
+          "description": "موظف: زبون جديد (404) ← زبون وعنوان ← طلب NEW ← إسناد ← أجرة معدّلة ← تم التوصيل ← لا تعديل بعده (ORDER_FINAL).",
+          "item": [
+            {
+              "name": "دخول كمدير",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'admin';",
+                      "const secret = pm.environment.get('clerk_secret_key');",
+                      "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                      "",
+                      "// A session id already set (production) is reused; otherwise create one.",
+                      "if (!pm.environment.get(role + '_session_id')) {",
+                      "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                      "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                      "",
+                      "    pm.sendRequest({",
+                      "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                      "        method: 'POST',",
+                      "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                      "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                      "    }, (err, res) => {",
+                      "        pm.test('Clerk created a session for the ' + role, () => {",
+                      "            pm.expect(err).to.equal(null);",
+                      "            pm.expect(res.code).to.equal(200);",
+                      "        });",
+                      "        if (!err && res.code === 200) {",
+                      "            pm.environment.set(role + '_session_id', res.json().id);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'admin';",
+                      "pm.test('Clerk returned a session token', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                      "});",
+                      "const jwt = pm.response.json().jwt;",
+                      "pm.environment.set(role + '_token', jwt);",
+                      "pm.environment.set('token', jwt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "description": "Gets a Clerk session token (1 hour) and saves it as {{admin_token}} and {{token}}. Not an API endpoint of ours.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clerk_secret_key}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{clerk_api_url}}/sessions/{{admin_session_id}}/tokens",
+                  "host": [
+                    "{{clerk_api_url}}"
+                  ],
+                  "path": [
+                    "sessions",
+                    "{{admin_session_id}}",
+                    "tokens"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "دخول كموظف",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'staff';",
+                      "const secret = pm.environment.get('clerk_secret_key');",
+                      "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                      "",
+                      "// A session id already set (production) is reused; otherwise create one.",
+                      "if (!pm.environment.get(role + '_session_id')) {",
+                      "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                      "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                      "",
+                      "    pm.sendRequest({",
+                      "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                      "        method: 'POST',",
+                      "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                      "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                      "    }, (err, res) => {",
+                      "        pm.test('Clerk created a session for the ' + role, () => {",
+                      "            pm.expect(err).to.equal(null);",
+                      "            pm.expect(res.code).to.equal(200);",
+                      "        });",
+                      "        if (!err && res.code === 200) {",
+                      "            pm.environment.set(role + '_session_id', res.json().id);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'staff';",
+                      "pm.test('Clerk returned a session token', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                      "});",
+                      "const jwt = pm.response.json().jwt;",
+                      "pm.environment.set(role + '_token', jwt);",
+                      "pm.environment.set('token', jwt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "description": "Gets a Clerk session token (1 hour) and saves it as {{staff_token}} and {{token}}. Not an API endpoint of ours.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clerk_secret_key}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{clerk_api_url}}/sessions/{{staff_session_id}}/tokens",
+                  "host": [
+                    "{{clerk_api_url}}"
+                  ],
+                  "path": [
+                    "sessions",
+                    "{{staff_session_id}}",
+                    "tokens"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "البحث عن زبون برقم الموبايل (شاشة الطلب الجديد)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s1_mobile', '0945' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 404', () => pm.response.to.have.status(404));",
+                      "pm.test('code CUSTOMER_NOT_FOUND', () => pm.expect(pm.response.json().code).to.equal('CUSTOMER_NOT_FOUND'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers/lookup?mobile={{s1_mobile}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers",
+                    "lookup"
+                  ],
+                  "query": [
+                    {
+                      "key": "mobile",
+                      "value": "{{s1_mobile}}"
+                    }
+                  ]
+                },
+                "description": "رقم جديد = 404 CUSTOMER_NOT_FOUND، فتظهر خانة الاسم.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "إضافة زبون",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s1_customer_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"أبو خالد\",\n  \"mobile\": \"{{s1_mobile}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إضافة عنوان للزبون",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s1_address_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers/{{s1_customer_id}}/addresses",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers",
+                    "{{s1_customer_id}}",
+                    "addresses"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"label\": \"بيت\",\n  \"text\": \"مشروع دمر، جزيرة 4، بناية 12\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إضافة كابتن",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s1_captain_id_mobile', '0934' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s1_captain_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/captains",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "captains"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"كابتن دورة الحياة\",\n  \"mobile\": \"{{s1_captain_id_mobile}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إنشاء طلب",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s1_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "const order = pm.response.json().data;",
+                      "pm.test('NEW', () => pm.expect(order.status).to.equal('NEW'));",
+                      "pm.environment.set('s1_order_id', order.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{s1_uuid}}\",\n  \"customer_id\": \"{{s1_customer_id}}\",\n  \"address_id\": \"{{s1_address_id}}\",\n  \"body\": \"ربطة خبز وكيلو لبن\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إسناد كابتن لطلب في قائمة الانتظار (NEW → CAPTAIN_WITH)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "const order = pm.response.json().data;",
+                      "pm.test('CAPTAIN_WITH', () => pm.expect(order.status).to.equal('CAPTAIN_WITH'));",
+                      "pm.environment.set('s1_updated_at', order.updated_at);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders/{{s1_order_id}}/assign",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "{{s1_order_id}}",
+                    "assign"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"captain_id\": \"{{s1_captain_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "تعديل الطلب (النص، العنوان، الملاحظات، الأجرة)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "const order = pm.response.json().data;",
+                      "pm.test('fee_modified', () => pm.expect(order.fee_modified).to.equal(true));",
+                      "pm.test('fee 250', () => pm.expect(order.fee).to.equal(250));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders/{{s1_order_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "{{s1_order_id}}"
+                  ]
+                },
+                "description": "مكان أبعد: أجرة أعلى، فيأخذ الطلب إشارة «أجرة معدّلة».",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"updated_at\": \"{{s1_updated_at}}\",\n  \"fee\": 250\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "تم التوصيل (CAPTAIN_WITH → DELIVERED)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "const order = pm.response.json().data;",
+                      "pm.test('DELIVERED', () => pm.expect(order.status).to.equal('DELIVERED'));",
+                      "pm.environment.set('s1_updated_at', order.updated_at);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders/{{s1_order_id}}/deliver",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "{{s1_order_id}}",
+                    "deliver"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "تعديل الطلب (النص، العنوان، الملاحظات، الأجرة)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 409', () => pm.response.to.have.status(409));",
+                      "pm.test('code ORDER_FINAL', () => pm.expect(pm.response.json().code).to.equal('ORDER_FINAL'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders/{{s1_order_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "{{s1_order_id}}"
+                  ]
+                },
+                "description": "بعد الإغلاق لا تعديل: 409 ORDER_FINAL.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"updated_at\": \"{{s1_updated_at}}\",\n  \"notes\": \"تعديل بعد الإغلاق\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. الحد الأقصى للكابتن",
+          "description": "كابتن بحد 2: الأول يُقبل، الثاني يحتاج confirm_busy، الثالث 409 CAPTAIN_LIMIT_REACHED ولا يُحفظ.",
+          "item": [
+            {
+              "name": "دخول كمدير",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'admin';",
+                      "const secret = pm.environment.get('clerk_secret_key');",
+                      "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                      "",
+                      "// A session id already set (production) is reused; otherwise create one.",
+                      "if (!pm.environment.get(role + '_session_id')) {",
+                      "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                      "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                      "",
+                      "    pm.sendRequest({",
+                      "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                      "        method: 'POST',",
+                      "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                      "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                      "    }, (err, res) => {",
+                      "        pm.test('Clerk created a session for the ' + role, () => {",
+                      "            pm.expect(err).to.equal(null);",
+                      "            pm.expect(res.code).to.equal(200);",
+                      "        });",
+                      "        if (!err && res.code === 200) {",
+                      "            pm.environment.set(role + '_session_id', res.json().id);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'admin';",
+                      "pm.test('Clerk returned a session token', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                      "});",
+                      "const jwt = pm.response.json().jwt;",
+                      "pm.environment.set(role + '_token', jwt);",
+                      "pm.environment.set('token', jwt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "description": "Gets a Clerk session token (1 hour) and saves it as {{admin_token}} and {{token}}. Not an API endpoint of ours.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clerk_secret_key}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{clerk_api_url}}/sessions/{{admin_session_id}}/tokens",
+                  "host": [
+                    "{{clerk_api_url}}"
+                  ],
+                  "path": [
+                    "sessions",
+                    "{{admin_session_id}}",
+                    "tokens"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "دخول كموظف",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'staff';",
+                      "const secret = pm.environment.get('clerk_secret_key');",
+                      "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                      "",
+                      "// A session id already set (production) is reused; otherwise create one.",
+                      "if (!pm.environment.get(role + '_session_id')) {",
+                      "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                      "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                      "",
+                      "    pm.sendRequest({",
+                      "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                      "        method: 'POST',",
+                      "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                      "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                      "    }, (err, res) => {",
+                      "        pm.test('Clerk created a session for the ' + role, () => {",
+                      "            pm.expect(err).to.equal(null);",
+                      "            pm.expect(res.code).to.equal(200);",
+                      "        });",
+                      "        if (!err && res.code === 200) {",
+                      "            pm.environment.set(role + '_session_id', res.json().id);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'staff';",
+                      "pm.test('Clerk returned a session token', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                      "});",
+                      "const jwt = pm.response.json().jwt;",
+                      "pm.environment.set(role + '_token', jwt);",
+                      "pm.environment.set('token', jwt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "description": "Gets a Clerk session token (1 hour) and saves it as {{staff_token}} and {{token}}. Not an API endpoint of ours.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clerk_secret_key}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{clerk_api_url}}/sessions/{{staff_session_id}}/tokens",
+                  "host": [
+                    "{{clerk_api_url}}"
+                  ],
+                  "path": [
+                    "sessions",
+                    "{{staff_session_id}}",
+                    "tokens"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "الإعدادات التشغيلية اللازمة للدورين",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('limit 2', () => pm.expect(pm.response.json().data.max_open_orders_per_captain).to.equal(2));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/settings/public",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "settings",
+                    "public"
+                  ]
+                },
+                "description": "الحد 2 (عُيّن في فولدر الإعدادات، وهو القيمة الابتدائية).",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "إضافة زبون",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s2_mobile', '0945' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s2_customer_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"زبون السيناريو\",\n  \"mobile\": \"{{s2_mobile}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إضافة عنوان للزبون",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s2_address_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers/{{s2_customer_id}}/addresses",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers",
+                    "{{s2_customer_id}}",
+                    "addresses"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"المزة، بناية 7، طابق 2\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إضافة كابتن",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s2_captain_id_mobile', '0934' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s2_captain_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/captains",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "captains"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"كابتن الحد الأقصى\",\n  \"mobile\": \"{{s2_captain_id_mobile}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إنشاء طلب",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s2_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.test('with the captain', () => pm.expect(pm.response.json().data.status).to.equal('CAPTAIN_WITH'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{s2_uuid}}\",\n  \"customer_id\": \"{{s2_customer_id}}\",\n  \"address_id\": \"{{s2_address_id}}\",\n  \"body\": \"ربطة خبز وكيلو لبن\",\n  \"captain_id\": \"{{s2_captain_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إنشاء طلب",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s2_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 409', () => pm.response.to.have.status(409));",
+                      "pm.test('code CAPTAIN_BUSY_CONFIRM_REQUIRED', () => pm.expect(pm.response.json().code).to.equal('CAPTAIN_BUSY_CONFIRM_REQUIRED'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{s2_uuid}}\",\n  \"customer_id\": \"{{s2_customer_id}}\",\n  \"address_id\": \"{{s2_address_id}}\",\n  \"body\": \"ربطة خبز وكيلو لبن\",\n  \"captain_id\": \"{{s2_captain_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إنشاء طلب",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s2_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.test('busy captain: the invoice goes on WhatsApp', () => pm.expect(pm.response.json().data.delivery_method).to.equal('whatsapp'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{s2_uuid}}\",\n  \"customer_id\": \"{{s2_customer_id}}\",\n  \"address_id\": \"{{s2_address_id}}\",\n  \"body\": \"ربطة خبز وكيلو لبن\",\n  \"captain_id\": \"{{s2_captain_id}}\",\n  \"confirm_busy\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إنشاء طلب",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s2_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 409', () => pm.response.to.have.status(409));",
+                      "pm.test('code CAPTAIN_LIMIT_REACHED', () => pm.expect(pm.response.json().code).to.equal('CAPTAIN_LIMIT_REACHED'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{s2_uuid}}\",\n  \"customer_id\": \"{{s2_customer_id}}\",\n  \"address_id\": \"{{s2_address_id}}\",\n  \"body\": \"ربطة خبز وكيلو لبن\",\n  \"captain_id\": \"{{s2_captain_id}}\",\n  \"confirm_busy\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
         {
           "name": "3. الصلاحيات",
           "description": "بتوكن الموظف كل إجراءات المدير 403 FORBIDDEN. تُضاف الإلغاء وتعديل الحصة والمحاسبة والتقارير مع مهامها.",
@@ -5448,6 +6890,1537 @@
                       "language": "json"
                     }
                   }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. المحاسبة وقفل الطلبات",
+          "description": "حصة 100 ← دفعة 40 تقفل الطلب ← إعادة الفتح ORDER_LOCKED ← دفعة أكبر من الرصيد مرفوضة ← إلغاء آخر دفعة يفتح الطلب.",
+          "item": [
+            {
+              "name": "دخول كمدير",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'admin';",
+                      "const secret = pm.environment.get('clerk_secret_key');",
+                      "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                      "",
+                      "// A session id already set (production) is reused; otherwise create one.",
+                      "if (!pm.environment.get(role + '_session_id')) {",
+                      "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                      "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                      "",
+                      "    pm.sendRequest({",
+                      "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                      "        method: 'POST',",
+                      "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                      "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                      "    }, (err, res) => {",
+                      "        pm.test('Clerk created a session for the ' + role, () => {",
+                      "            pm.expect(err).to.equal(null);",
+                      "            pm.expect(res.code).to.equal(200);",
+                      "        });",
+                      "        if (!err && res.code === 200) {",
+                      "            pm.environment.set(role + '_session_id', res.json().id);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'admin';",
+                      "pm.test('Clerk returned a session token', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                      "});",
+                      "const jwt = pm.response.json().jwt;",
+                      "pm.environment.set(role + '_token', jwt);",
+                      "pm.environment.set('token', jwt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "description": "Gets a Clerk session token (1 hour) and saves it as {{admin_token}} and {{token}}. Not an API endpoint of ours.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clerk_secret_key}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{clerk_api_url}}/sessions/{{admin_session_id}}/tokens",
+                  "host": [
+                    "{{clerk_api_url}}"
+                  ],
+                  "path": [
+                    "sessions",
+                    "{{admin_session_id}}",
+                    "tokens"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "دخول كموظف",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'staff';",
+                      "const secret = pm.environment.get('clerk_secret_key');",
+                      "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                      "",
+                      "// A session id already set (production) is reused; otherwise create one.",
+                      "if (!pm.environment.get(role + '_session_id')) {",
+                      "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                      "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                      "",
+                      "    pm.sendRequest({",
+                      "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                      "        method: 'POST',",
+                      "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                      "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                      "    }, (err, res) => {",
+                      "        pm.test('Clerk created a session for the ' + role, () => {",
+                      "            pm.expect(err).to.equal(null);",
+                      "            pm.expect(res.code).to.equal(200);",
+                      "        });",
+                      "        if (!err && res.code === 200) {",
+                      "            pm.environment.set(role + '_session_id', res.json().id);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'staff';",
+                      "pm.test('Clerk returned a session token', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                      "});",
+                      "const jwt = pm.response.json().jwt;",
+                      "pm.environment.set(role + '_token', jwt);",
+                      "pm.environment.set('token', jwt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "description": "Gets a Clerk session token (1 hour) and saves it as {{staff_token}} and {{token}}. Not an API endpoint of ours.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clerk_secret_key}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{clerk_api_url}}/sessions/{{staff_session_id}}/tokens",
+                  "host": [
+                    "{{clerk_api_url}}"
+                  ],
+                  "path": [
+                    "sessions",
+                    "{{staff_session_id}}",
+                    "tokens"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "إضافة زبون",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s4_mobile', '0945' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s4_customer_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"زبون السيناريو\",\n  \"mobile\": \"{{s4_mobile}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إضافة عنوان للزبون",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s4_address_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers/{{s4_customer_id}}/addresses",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers",
+                    "{{s4_customer_id}}",
+                    "addresses"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"المزة، بناية 7، طابق 2\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إضافة كابتن",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s4_captain_id_mobile', '0934' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s4_captain_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/captains",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "captains"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"كابتن المحاسبة\",\n  \"mobile\": \"{{s4_captain_id_mobile}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إنشاء طلب",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s4_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "const order = pm.response.json().data;",
+                      "pm.environment.set('s4_order_id', order.id); pm.environment.set('s4_order_id_updated_at', order.updated_at);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{s4_uuid}}\",\n  \"customer_id\": \"{{s4_customer_id}}\",\n  \"address_id\": \"{{s4_address_id}}\",\n  \"body\": \"ربطة خبز وكيلو لبن\",\n  \"captain_id\": \"{{s4_captain_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "تعديل حصة المكتب على طلب بعينه",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders/{{s4_order_id}}/office-share",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "{{s4_order_id}}",
+                    "office-share"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"office_share\": 100,\n  \"updated_at\": \"{{s4_order_id_updated_at}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "تم التوصيل (CAPTAIN_WITH → DELIVERED)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders/{{s4_order_id}}/deliver",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "{{s4_order_id}}",
+                    "deliver"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "تسجيل دفعة من الكابتن",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s4_payment_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "const account = pm.response.json().data;",
+                      "pm.test('60 left', () => pm.expect(account.balance).to.equal(60));",
+                      "pm.environment.set('s4_payment_id', account.payments.find((p) => !p.is_cancelled).id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/accounting/captains/{{s4_captain_id}}/payments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "accounting",
+                    "captains",
+                    "{{s4_captain_id}}",
+                    "payments"
+                  ]
+                },
+                "description": "دفعة جزئية 40 من 100: يبقى 60، ويُقفل الطلب المحسوب.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{s4_payment_uuid}}\",\n  \"amount\": 40\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إعادة فتح طلب مُوصل (DELIVERED → CAPTAIN_WITH)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 409', () => pm.response.to.have.status(409));",
+                      "pm.test('code ORDER_LOCKED', () => pm.expect(pm.response.json().code).to.equal('ORDER_LOCKED'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders/{{s4_order_id}}/reopen",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "{{s4_order_id}}",
+                    "reopen"
+                  ]
+                },
+                "description": "الطلب محسوب في دفعة: 409 ORDER_LOCKED.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "تسجيل دفعة من الكابتن",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s4_payment_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 409', () => pm.response.to.have.status(409));",
+                      "pm.test('code PAYMENT_EXCEEDS_BALANCE', () => pm.expect(pm.response.json().code).to.equal('PAYMENT_EXCEEDS_BALANCE'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/accounting/captains/{{s4_captain_id}}/payments",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "accounting",
+                    "captains",
+                    "{{s4_captain_id}}",
+                    "payments"
+                  ]
+                },
+                "description": "أكثر من الرصيد (60): 409 PAYMENT_EXCEEDS_BALANCE، فلا رصيد سالب.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{s4_payment_uuid}}\",\n  \"amount\": 61\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إلغاء آخر دفعة سُجّلت خطأ",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "const account = pm.response.json().data;",
+                      "pm.test('the balance is back', () => pm.expect(account.balance).to.equal(100));",
+                      "pm.test('kept struck through', () => pm.expect(account.payments.find((p) => p.id === Number(pm.environment.get('s4_payment_id'))).is_cancelled).to.equal(true));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/accounting/captains/{{s4_captain_id}}/payments/cancel-last",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "accounting",
+                    "captains",
+                    "{{s4_captain_id}}",
+                    "payments",
+                    "cancel-last"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"payment_id\": \"{{s4_payment_id}}\",\n  \"reason\": \"سُجّل المبلغ خطأ\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إعادة فتح طلب مُوصل (DELIVERED → CAPTAIN_WITH)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('with the captain again', () => pm.expect(pm.response.json().data.status).to.equal('CAPTAIN_WITH'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders/{{s4_order_id}}/reopen",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "{{s4_order_id}}",
+                    "reopen"
+                  ]
+                },
+                "description": "بعد إلغاء الدفعة انفتح الطلب: إعادة الفتح تُقبل.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. الغياب",
+          "description": "غياب كابتن معه طلب مفتوح مرفوض ← بعد التوصيل: غياب ثم حضور.",
+          "item": [
+            {
+              "name": "دخول كمدير",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'admin';",
+                      "const secret = pm.environment.get('clerk_secret_key');",
+                      "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                      "",
+                      "// A session id already set (production) is reused; otherwise create one.",
+                      "if (!pm.environment.get(role + '_session_id')) {",
+                      "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                      "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                      "",
+                      "    pm.sendRequest({",
+                      "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                      "        method: 'POST',",
+                      "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                      "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                      "    }, (err, res) => {",
+                      "        pm.test('Clerk created a session for the ' + role, () => {",
+                      "            pm.expect(err).to.equal(null);",
+                      "            pm.expect(res.code).to.equal(200);",
+                      "        });",
+                      "        if (!err && res.code === 200) {",
+                      "            pm.environment.set(role + '_session_id', res.json().id);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'admin';",
+                      "pm.test('Clerk returned a session token', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                      "});",
+                      "const jwt = pm.response.json().jwt;",
+                      "pm.environment.set(role + '_token', jwt);",
+                      "pm.environment.set('token', jwt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "description": "Gets a Clerk session token (1 hour) and saves it as {{admin_token}} and {{token}}. Not an API endpoint of ours.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clerk_secret_key}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{clerk_api_url}}/sessions/{{admin_session_id}}/tokens",
+                  "host": [
+                    "{{clerk_api_url}}"
+                  ],
+                  "path": [
+                    "sessions",
+                    "{{admin_session_id}}",
+                    "tokens"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "دخول كموظف",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'staff';",
+                      "const secret = pm.environment.get('clerk_secret_key');",
+                      "pm.test('clerk_secret_key is set in the environment', () => pm.expect(secret, 'Set CLERK_SECRET_KEY (development instance)').to.be.a('string').and.not.empty);",
+                      "",
+                      "// A session id already set (production) is reused; otherwise create one.",
+                      "if (!pm.environment.get(role + '_session_id')) {",
+                      "    const userId = pm.environment.get(role + '_clerk_user_id');",
+                      "    pm.test(role + '_clerk_user_id is set in the environment', () => pm.expect(userId).to.be.a('string').and.not.empty);",
+                      "",
+                      "    pm.sendRequest({",
+                      "        url: pm.environment.get('clerk_api_url') + '/sessions',",
+                      "        method: 'POST',",
+                      "        header: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },",
+                      "        body: { mode: 'raw', raw: JSON.stringify({ user_id: userId }) },",
+                      "    }, (err, res) => {",
+                      "        pm.test('Clerk created a session for the ' + role, () => {",
+                      "            pm.expect(err).to.equal(null);",
+                      "            pm.expect(res.code).to.equal(200);",
+                      "        });",
+                      "        if (!err && res.code === 200) {",
+                      "            pm.environment.set(role + '_session_id', res.json().id);",
+                      "        }",
+                      "    });",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const role = 'staff';",
+                      "pm.test('Clerk returned a session token', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().jwt).to.be.a('string');",
+                      "});",
+                      "const jwt = pm.response.json().jwt;",
+                      "pm.environment.set(role + '_token', jwt);",
+                      "pm.environment.set('token', jwt);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "description": "Gets a Clerk session token (1 hour) and saves it as {{staff_token}} and {{token}}. Not an API endpoint of ours.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{clerk_secret_key}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expires_in_seconds\": 3600\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{clerk_api_url}}/sessions/{{staff_session_id}}/tokens",
+                  "host": [
+                    "{{clerk_api_url}}"
+                  ],
+                  "path": [
+                    "sessions",
+                    "{{staff_session_id}}",
+                    "tokens"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "إضافة زبون",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s5_mobile', '0945' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s5_customer_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"زبون السيناريو\",\n  \"mobile\": \"{{s5_mobile}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إضافة عنوان للزبون",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s5_address_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/customers/{{s5_customer_id}}/addresses",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "customers",
+                    "{{s5_customer_id}}",
+                    "addresses"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"المزة، بناية 7، طابق 2\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إضافة كابتن",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s5_captain_id_mobile', '0934' + String(Math.floor(Math.random() * 1e6)).padStart(6, '0'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "pm.environment.set('s5_captain_id', pm.response.json().data.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/captains",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "captains"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"كابتن الغياب\",\n  \"mobile\": \"{{s5_captain_id_mobile}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "إنشاء طلب",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.environment.set('s5_uuid', pm.variables.replaceIn('{{$guid}}'));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 201', () => pm.response.to.have.status(201));",
+                      "const order = pm.response.json().data;",
+                      "pm.environment.set('s5_order_id', order.id); pm.environment.set('s5_order_id_updated_at', order.updated_at);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"client_uuid\": \"{{s5_uuid}}\",\n  \"customer_id\": \"{{s5_customer_id}}\",\n  \"address_id\": \"{{s5_address_id}}\",\n  \"body\": \"ربطة خبز وكيلو لبن\",\n  \"captain_id\": \"{{s5_captain_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "تسجيل «غائب اليوم»",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 409', () => pm.response.to.have.status(409));",
+                      "pm.test('code CAPTAIN_HAS_OPEN_ORDER', () => pm.expect(pm.response.json().code).to.equal('CAPTAIN_HAS_OPEN_ORDER'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/captains/{{s5_captain_id}}/absent",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "captains",
+                    "{{s5_captain_id}}",
+                    "absent"
+                  ]
+                },
+                "description": "معه طلب مفتوح: 409 CAPTAIN_HAS_OPEN_ORDER.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"note\": \"مريض\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "تم التوصيل (CAPTAIN_WITH → DELIVERED)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orders/{{s5_order_id}}/deliver",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orders",
+                    "{{s5_order_id}}",
+                    "deliver"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "تسجيل «غائب اليوم»",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('absent', () => pm.expect(pm.response.json().data.status).to.equal('absent'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/captains/{{s5_captain_id}}/absent",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "captains",
+                    "{{s5_captain_id}}",
+                    "absent"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"note\": \"مريض\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "تسجيل «حضر» لكابتن غائب",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('available again', () => pm.expect(pm.response.json().data.status).to.equal('available'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/captains/{{s5_captain_id}}/present",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "captains",
+                    "{{s5_captain_id}}",
+                    "present"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               }
             }
