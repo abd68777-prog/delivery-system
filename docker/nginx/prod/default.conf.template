@@ -1,0 +1,108 @@
+# Production: HTTPS on ${DOMAIN}, the frontend (Next.js), the API and Reverb on
+# one domain. The official nginx image fills ${DOMAIN} in at start
+# (/etc/nginx/templates); nginx's own $variables are left as they are.
+
+# HTTP: only the Let's Encrypt challenge, everything else to HTTPS.
+server {
+    listen 80;
+    server_name ${DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    client_max_body_size 25M;
+    charset utf-8;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    # Resolve the containers per request (Docker DNS): nginx starts and keeps
+    # running while one of them is being recreated, or before the frontend exists.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    # The API, broadcasting auth and the health check: straight to Laravel.
+    location ~ ^/(api|broadcasting)/ {
+        set $php_upstream app:9000;
+        fastcgi_pass $php_upstream;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/html/public/index.php;
+        fastcgi_param SCRIPT_NAME /index.php;
+        fastcgi_param DOCUMENT_ROOT /var/www/html/public;
+        fastcgi_param HTTPS on;
+        fastcgi_hide_header X-Powered-By;
+    }
+
+    location = /up {
+        set $php_upstream app:9000;
+        fastcgi_pass $php_upstream;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/html/public/index.php;
+        fastcgi_param SCRIPT_NAME /index.php;
+        fastcgi_param DOCUMENT_ROOT /var/www/html/public;
+        fastcgi_param HTTPS on;
+        fastcgi_hide_header X-Powered-By;
+    }
+
+    # Files on the "public" disk (the office logo).
+    location /storage/ {
+        alias /var/www/html/storage/app/public/;
+        expires 1h;
+    }
+
+    # Reverb (WebSocket, Pusher protocol): wss://${DOMAIN}/app/{key} for the
+    # browsers, /apps/ for its HTTP API.
+    location ~ ^/apps?/ {
+        set $reverb_upstream reverb:8080;
+        proxy_pass http://$reverb_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # Everything else is the frontend (Next.js on port 3000).
+    location / {
+        set $frontend_upstream frontend:3000;
+        proxy_pass http://$frontend_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+}
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}

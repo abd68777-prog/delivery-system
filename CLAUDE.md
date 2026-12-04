@@ -64,6 +64,8 @@ Laravel 13 REST API لنظام إدارة طلبات التوصيل (DeepCode، 
 | الكاش والطابور والجلسات | `database` | `redis` |
 | البث | `log` | Laravel Reverb |
 
+الإنتاج على VPS: `docker-compose.prod.yml` و`deploy.sh` (HTTPS بـ nginx وLet's Encrypt، والواجهة على نفس الدومين)، والدليل [docs/DEPLOY.md](docs/DEPLOY.md).
+
 Redis في Docker لأن الإسناد الذري والبث اللحظي يحتاجان أقفالًا وطابورًا سريعين.
 
 ## الأوامر

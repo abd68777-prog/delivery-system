@@ -1,0 +1,169 @@
+# Production on the client's VPS (docs/DEPLOY.md). One domain, HTTPS only:
+#   https://DOMAIN/          the frontend (Next.js, its own repository)
+#   https://DOMAIN/api/v1/   this API
+#   wss://DOMAIN/app/...     Reverb (realtime)
+#
+#   ./deploy.sh              build, start, migrate, first certificate, check
+#
+# No Supervisor and no cron: Docker restarts every service that stops
+# (restart: unless-stopped, also after a reboot), "queue" and "reverb" are
+# long-running services, and "scheduler" runs schedule:work (every minute).
+name: delivery
+
+x-app-env: &app-env
+  APP_ENV: production
+  APP_DEBUG: "false"
+  TZ: Asia/Damascus
+  DB_CONNECTION: mysql
+  DB_HOST: mysql
+  DB_PORT: 3306
+  # The same values MySQL is created with below (one source: .env).
+  DB_DATABASE: ${DB_DATABASE}
+  DB_USERNAME: ${DB_USERNAME}
+  DB_PASSWORD: ${DB_PASSWORD}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  CACHE_STORE: redis
+  QUEUE_CONNECTION: redis
+  SESSION_DRIVER: redis
+  BROADCAST_CONNECTION: reverb
+  # Laravel publishes the events to Reverb container to container; the
+  # browsers reach it through nginx on wss://DOMAIN/app.
+  REVERB_HOST: reverb
+  REVERB_PORT: 8080
+  REVERB_SCHEME: http
+  # Config, routes, events and views cached at start; PHP files never re-checked.
+  APP_OPTIMIZE: "true"
+  PHP_OPCACHE_VALIDATE_TIMESTAMPS: "0"
+
+x-app: &app
+  image: delivery-system-app:production
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: true
+  environment:
+    <<: *app-env
+  volumes:
+    - storage:/var/www/html/storage
+  logging: &logging
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  app:
+    <<: *app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      <<: *app-env
+      # Once per deploy, by this container only.
+      RUN_MIGRATIONS: "true"
+      RUN_SEEDERS: "true"
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  queue:
+    <<: *app
+    # The realtime queue first (broadcast events), then everything else.
+    command: php artisan queue:work --queue=realtime,default --sleep=3 --tries=3 --max-time=3600
+    depends_on: [app]
+
+  scheduler:
+    <<: *app
+    command: php artisan schedule:work
+    depends_on: [app]
+
+  reverb:
+    <<: *app
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    depends_on: [app]
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/entrypoint.sh"]
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      TZ: Asia/Damascus
+      # Only ${DOMAIN} is filled into the template, never nginx's own $variables.
+      NGINX_ENVSUBST_FILTER: ^DOMAIN$
+    volumes:
+      - ./docker/nginx/prod/entrypoint.sh:/opt/entrypoint.sh:ro
+      - ./docker/nginx/prod/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - storage:/var/www/html/storage:ro
+      - certbot-etc:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    logging: *logging
+    depends_on: [app, reverb]
+
+  # Renews the Let's Encrypt certificate (twice a day; it renews 30 days
+  # before expiry). The first one is requested by deploy.sh.
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
+    volumes:
+      - certbot-etc:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    logging: *logging
+
+  # The frontend, built from its repository next to this one (FRONTEND_PATH).
+  # Started by deploy.sh when that folder exists ("frontend" profile).
+  frontend:
+    profiles: [frontend]
+    build:
+      context: ${FRONTEND_PATH:-../delivery-frontend}
+    image: delivery-frontend:production
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Damascus
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    logging: *logging
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    # Damascus is UTC+3 all year (no daylight saving since 2022).
+    command: ["--default-time-zone=+03:00"]
+    environment:
+      TZ: Asia/Damascus
+      MYSQL_DATABASE: ${DB_DATABASE:?Set DB_DATABASE in .env}
+      MYSQL_USER: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+volumes:
+  mysql-data:
+  redis-data:
+  storage:
+  certbot-etc:
+  certbot-www:

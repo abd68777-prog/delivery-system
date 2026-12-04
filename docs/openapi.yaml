@@ -2745,6 +2745,9 @@ x-realtime:
     - الاستماع باسم الحدث مع نقطة في أوله: `Echo.private('office').listen('.order.created', ...)`.
     - قناة واحدة للدورين، والحمولة بلا حقول المدير (لا `balance` ولا `office_share`).
     - المطلوب: وصول الحدث للأجهزة أقل من ثانيتين (§7).
+    - الاتصال: في الإنتاج `wss://DOMAIN/app/{REVERB_APP_KEY}` على 443، نفس دومين الواجهة (nginx يمرّره لـ Reverb):
+      `NEXT_PUBLIC_REVERB_HOST=DOMAIN` و`NEXT_PUBLIC_REVERB_PORT=443` و`NEXT_PUBLIC_REVERB_SCHEME=https`
+      (`docs/DEPLOY.md`). محليًا `ws://localhost:8080`.
   channels:
     private-office:
       description: قناة المكتب لكل المستخدمين الفعّالين (المدير والموظف). في Echo `private('office')`.

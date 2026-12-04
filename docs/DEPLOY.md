@@ -1,0 +1,150 @@
+# النشر على الـ VPS
+
+دليل لمسؤول السيرفر: من سيرفر فاضي إلى نظام شغّال على `https://DOMAIN`.
+
+**كل شي على دومين واحد وعبر HTTPS فقط:**
+
+| العنوان | الخدمة |
+|---|---|
+| `https://DOMAIN/` | الواجهة (Next.js، من مستودعها) |
+| `https://DOMAIN/api/v1/` | الـ API (هذا المستودع) |
+| `wss://DOMAIN/app/...` | التحديث اللحظي (Reverb) |
+
+**الملفات:**
+- `docker-compose.prod.yml`: كل الخدمات.
+- `docker/nginx/prod/`: nginx مع HTTPS.
+- `.env.production.example`: الإعدادات.
+- `deploy.sh`: النشر والتحديث.
+
+## المتطلبات
+
+- **السيرفر:** Linux عليه Docker Engine مع Compose v2 (`docker compose version`).
+- **الموارد:** 2 GB RAM على الأقل.
+- **المنافذ 80 و443 مفتوحة للإنترنت:**
+  - 80 لشهادة Let's Encrypt ولإعادة التوجيه.
+  - 443 للنظام.
+- **DNS:** سجل `A` للدومين يشير إلى IP السيرفر، قبل أول نشر.
+- **Git:** وصول للمستودعين، الـ API والواجهة.
+
+## أول نشر
+
+```bash
+# 1. المستودعان جنب بعض (FRONTEND_PATH الافتراضي ../delivery-frontend)
+git clone <repo-backend>  delivery-system
+git clone <repo-frontend> delivery-frontend
+cd delivery-system
+
+# 2. الإعدادات
+cp .env.production.example .env
+nano .env        # املأ كل قيمة فارغة (الشرح داخل الملف)
+
+# 3. مفتاح Laravel (مرة واحدة، ويبقى نفسه دائمًا)
+docker compose -f docker-compose.prod.yml run --rm --no-deps app php artisan key:generate --show
+#    انسخ الناتج إلى APP_KEY في .env
+
+# 4. النشر
+chmod +x deploy.sh
+./deploy.sh --no-pull
+```
+
+**ماذا يفعل `deploy.sh`:**
+1. يتحقق من وجود القيم الأساسية في `.env`.
+2. يبني الـ image، ويشغّل الخدمات.
+3. حاوية `app` تشغّل عند بدايتها:
+   - `migrate`.
+   - الـ seeders: الإعدادات، وأسباب الإلغاء، وأول مدير من `FIRST_MANAGER_EMAIL`.
+   - `optimize`.
+4. **في أول مرة فقط:** يطلب شهادة Let's Encrypt للدومين ويعيد تحميل nginx. قبلها يعمل nginx بشهادة مؤقتة.
+5. يفحص `https://DOMAIN/api/v1/health`، ويتوقف برسالة واضحة إن لم يجب.
+
+**بعد النشر:** المدير الأول يسجّل الدخول من الواجهة بإيميله (Clerk)، ثم يضيف باقي المستخدمين من شاشة المستخدمين.
+
+## التحديث
+
+```bash
+cd delivery-system
+./deploy.sh        # git pull ثم بناء وتشغيل وmigrate وفحص
+```
+
+الحاويات تُنشأ من جديد من الـ image الجديد، فيُعاد تشغيل الطابور وReverb تلقائيًا ويأخذان الكود الجديد. لا حاجة لـ `queue:restart`.
+
+إن تغيّرت الواجهة: `git -C ../delivery-frontend pull`، ثم `./deploy.sh`.
+
+## لماذا لا Supervisor ولا cron؟
+
+كل عملية في حاوية خاصة بها، وDocker يعيد تشغيلها إن توقفت أو بعد إعادة تشغيل السيرفر (`restart: unless-stopped`):
+
+| بدل | الخدمة |
+|---|---|
+| Supervisor للطابور | `queue`: `queue:work --queue=realtime,default`. `--max-time=3600` يعيد تشغيله كل ساعة لتحرير الذاكرة. |
+| Supervisor لـ Reverb | `reverb`: `reverb:start` على 8080، داخل الشبكة فقط، وnginx يمرّر له `/app`. |
+| cron للـ Scheduler | `scheduler`: `schedule:work`، يشغّل المهام المجدولة كل دقيقة. |
+| تجديد الشهادة | `certbot`: `certbot renew` مرتين يوميًا. nginx يعيد تحميل الشهادة كل 6 ساعات. |
+
+**الشرط الوحيد:** خدمة Docker نفسها تبدأ مع السيرفر (`systemctl enable docker`).
+
+## التوقيت
+
+النظام كله على توقيت دمشق (UTC+3 طوال السنة):
+- `TZ=Asia/Damascus` في كل الحاويات.
+- MySQL بـ `--default-time-zone=+03:00`.
+- Laravel بـ `APP_TIMEZONE=Asia/Damascus`.
+
+يوم العمل يبدأ 06:00 من إعدادات النظام.
+
+## التحقق بعد النشر
+
+```bash
+curl -i https://DOMAIN/api/v1/health                 # 200، والهيدر X-Server-Time بتوقيت +03:00
+curl -I http://DOMAIN/                               # 301 إلى https
+docker compose -f docker-compose.prod.yml ps         # كل الخدمات Up، وmysql وredis healthy
+```
+
+**التحديث اللحظي:**
+1. افتح الواجهة على جهازين بحسابين.
+2. أنشئ طلبًا من الأول: يظهر على الثاني خلال أقل من ثانيتين.
+3. في أدوات المطوّر، اتصال `wss://DOMAIN/app/...` بحالة 101.
+
+## السجلات والأعطال
+
+```bash
+docker compose -f docker-compose.prod.yml logs -f --tail=100 app nginx    # الطلبات والأخطاء
+docker compose -f docker-compose.prod.yml logs -f queue reverb            # البث اللحظي
+docker compose -f docker-compose.prod.yml exec app tail -f storage/logs/laravel-$(date +%F).log
+```
+
+| العَرَض | السبب الأرجح |
+|---|---|
+| `/` يرجع 502 | الواجهة غير مبنية: المجلد `FRONTEND_PATH` غير موجود، أو حاوية `frontend` متوقفة. |
+| الـ API يرجع 401 لكل طلب | `CLERK_ISSUER` أو `CLERK_JWT_KEY` ليسا لنسخة Clerk الإنتاجية. |
+| WebSocket يُرفض (4009) | `FRONTEND_URL` لا يطابق دومين الواجهة حرفيًا (`https://` بلا `/` في الآخر). |
+| فشل طلب الشهادة | سجل DNS لم يصل بعد، أو المنفذ 80 مغلق. |
+
+## الرجوع لإصدار سابق
+
+```bash
+git log --oneline -5
+git checkout <commit-سابق>
+./deploy.sh --no-pull
+```
+
+الـ migrations لا تُرجَع تلقائيًا. كلها إضافات (أعمدة وفهارس)، فالكود الأقدم يعمل معها.
+
+## النسخ الاحتياطي
+
+النسخ الاحتياطي من خدمات شركة السيرفر. البيانات كلها في volume اسمه `delivery_mysql-data`، والشعار المرفوع في `delivery_storage`. هذان هما ما يجب أن يشملهما النسخ.
+
+## ما تحتاجه الواجهة (Next.js)
+
+- **`Dockerfile` في جذر مستودعها:**
+  - يبني بـ `output: 'standalone'`.
+  - يشغّل `node server.js` على المنفذ 3000 و`HOSTNAME=0.0.0.0`.
+- **الـ API على نفس الأصل:** `NEXT_PUBLIC_API_URL=https://DOMAIN/api/v1`، أو مسار نسبي `/api/v1`.
+- **Reverb:**
+  - `NEXT_PUBLIC_REVERB_HOST=DOMAIN`
+  - `NEXT_PUBLIC_REVERB_PORT=443`
+  - `NEXT_PUBLIC_REVERB_SCHEME=https`
+  - `NEXT_PUBLIC_REVERB_APP_KEY` = قيمة `REVERB_APP_KEY` في `.env` هنا.
+- **Clerk:** مفاتيح النسخة الإنتاجية.
+
+قيم `NEXT_PUBLIC_*` تُثبَّت وقت البناء، فتُكتب في `.env.production` داخل مستودع الواجهة قبل `./deploy.sh`.

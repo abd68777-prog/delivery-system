@@ -42,6 +42,7 @@ RUN apk add --no-cache \
         freetype \
         oniguruma \
         mysql-client \
+        tzdata \
     && apk add --no-cache --virtual .build-deps \
         $PHPIZE_DEPS \
         icu-dev \
