@@ -38,7 +38,8 @@ class OrderDetailResource extends OrderListItemResource
             'locked_by_payment_id' => $this->locked_by_payment_id,
             'cancel_reason' => $this->cancelReason === null ? null : new CancelReasonResource($this->cancelReason),
             'cancel_note' => $this->cancel_note,
-            'created_by' => $this->createdBy === null ? null : ['id' => $this->createdBy->id, 'name' => $this->createdBy->name],
+            // orders.created_by is NOT NULL with a foreign key: always a user.
+            'created_by' => ['id' => $this->createdBy->id, 'name' => $this->createdBy->name],
             'status_history' => $this->statusHistory(),
             'prints' => InvoicePrintResource::collection($this->prints),
             'actions' => $this->actions($user),
@@ -54,18 +55,19 @@ class OrderDetailResource extends OrderListItemResource
         $history = app(OrderStateMachine::class)->history($this->resource);
 
         $captains = Captain::query()->whereIn('id', $history->pluck('captain_id')->filter()->unique())->get()->keyBy('id');
-        $users = User::query()->whereIn('id', $history->pluck('user_id')->filter()->unique())->get()->keyBy('id');
+        $users = User::query()->whereIn('id', $history->pluck('user_id')->unique())->get()->keyBy('id');
 
         return $history->map(function (array $item) use ($captains, $users) {
             $captain = $item['captain_id'] === null ? null : $captains->get($item['captain_id']);
-            $user = $item['user_id'] === null ? null : $users->get($item['user_id']);
+            // activity_logs.user_id is a foreign key to users, which are never deleted.
+            $user = $users[$item['user_id']];
 
             return [
                 'event' => $item['event'],
                 'from_status' => $item['from_status'],
                 'to_status' => $item['to_status'],
                 'captain' => $captain === null ? null : ['id' => $captain->id, 'name' => $captain->name, 'mobile' => $captain->mobile],
-                'user' => $user === null ? null : ['id' => $user->id, 'name' => $user->name],
+                'user' => ['id' => $user->id, 'name' => $user->name],
                 'at' => $item['at'],
             ];
         })->values()->all();

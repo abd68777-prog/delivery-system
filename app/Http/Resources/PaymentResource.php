@@ -21,9 +21,10 @@ class PaymentResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'captain' => $this->captain === null ? null : ['id' => $this->captain->id, 'name' => $this->captain->name, 'mobile' => $this->captain->mobile],
+            // captain_id and received_by are NOT NULL with foreign keys: always set.
+            'captain' => ['id' => $this->captain->id, 'name' => $this->captain->name, 'mobile' => $this->captain->mobile],
             'amount' => $this->amount,
-            'received_by' => $this->receivedBy === null ? null : ['id' => $this->receivedBy->id, 'name' => $this->receivedBy->name],
+            'received_by' => ['id' => $this->receivedBy->id, 'name' => $this->receivedBy->name],
             'note' => $this->note,
             'paid_at' => $this->created_at,
             'locked_orders_count' => (int) $this->locked_orders_count,

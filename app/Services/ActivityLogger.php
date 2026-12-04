@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ActivityEvent;
 use App\Enums\EntityType;
 use App\Models\ActivityLog;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -30,11 +31,13 @@ class ActivityLogger
 
     /**
      * Log an event on a model. before/after should hold only the changed fields.
+     * $by is who did it when the caller knows it (an order transition always
+     * has a user); otherwise the authenticated user, or null for the system.
      *
      * @param  array<string, mixed>|null  $before
      * @param  array<string, mixed>|null  $after
      */
-    public function log(Model $entity, ActivityEvent $event, ?array $before = null, ?array $after = null): ActivityLog
+    public function log(Model $entity, ActivityEvent $event, ?array $before = null, ?array $after = null, ?User $by = null): ActivityLog
     {
         $type = $this->entityTypeOf($entity);
 
@@ -45,6 +48,7 @@ class ActivityLogger
             $before,
             $after,
             $type === EntityType::Order ? $entity->getAttribute('number') : null,
+            $by,
         );
     }
 
@@ -62,9 +66,9 @@ class ActivityLogger
     /**
      * Log a newly created model with its attributes.
      */
-    public function logCreated(Model $entity): ActivityLog
+    public function logCreated(Model $entity, ?User $by = null): ActivityLog
     {
-        return $this->log($entity, ActivityEvent::Created, null, $this->withoutIgnored($entity->attributesToArray()));
+        return $this->log($entity, ActivityEvent::Created, null, $this->withoutIgnored($entity->attributesToArray()), $by);
     }
 
     /**
@@ -113,7 +117,7 @@ class ActivityLogger
      * @param  array<string, mixed>|null  $before
      * @param  array<string, mixed>|null  $after
      */
-    private function write(EntityType $type, ?int $entityId, ActivityEvent $event, ?array $before, ?array $after, mixed $orderNumber): ActivityLog
+    private function write(EntityType $type, ?int $entityId, ActivityEvent $event, ?array $before, ?array $after, mixed $orderNumber, ?User $by = null): ActivityLog
     {
         if (DB::transactionLevel() === 0) {
             throw new LogicException('ActivityLogger must be called inside the database transaction that changes the data.');
@@ -126,7 +130,7 @@ class ActivityLogger
             'event' => $event,
             'before' => $before === [] ? null : $before,
             'after' => $after === [] ? null : $after,
-            'user_id' => Auth::id(), // null for system actions
+            'user_id' => $by->id ?? Auth::id(), // null for system actions
         ]);
     }
 

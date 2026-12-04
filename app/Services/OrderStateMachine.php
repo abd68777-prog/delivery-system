@@ -53,7 +53,7 @@ class OrderStateMachine
         $transition = $captain === null ? OrderTransition::Create : OrderTransition::CreateWithCaptain;
         $this->ensurePermitted($transition, $by);
 
-        return DB::transaction(function () use ($attributes, $transition, $captain) {
+        return DB::transaction(function () use ($attributes, $transition, $captain, $by) {
             $order = new Order;
             $order->forceFill($attributes + [
                 'status' => $transition->to(),
@@ -62,7 +62,7 @@ class OrderStateMachine
                 'queued_at' => $captain === null ? now() : null,
             ])->save();
 
-            $this->logger->logCreated($order->refresh());
+            $this->logger->logCreated($order->refresh(), $by);
 
             event(new OrderCreated($order->id));
 
@@ -112,6 +112,7 @@ class OrderStateMachine
                 $transition->event(),
                 array_intersect_key($before, $keys),
                 array_intersect_key($locked->attributesToArray(), $keys),
+                $by,
             );
 
             if ($transition->releasesCaptain() && $previousCaptainId !== null) {
@@ -156,7 +157,7 @@ class OrderStateMachine
     /**
      * The order's status history, oldest first, from the activity log.
      *
-     * @return Collection<int, array{event: ActivityEvent, from_status: OrderStatus|null, to_status: OrderStatus, captain_id: int|null, user_id: int|null, at: Carbon}>
+     * @return Collection<int, array{event: ActivityEvent, from_status: OrderStatus|null, to_status: OrderStatus, captain_id: int|null, user_id: int, at: Carbon}>
      */
     public function history(Order $order): Collection
     {
@@ -178,7 +179,8 @@ class OrderStateMachine
                     'from_status' => isset($before['status']) ? OrderStatus::from((string) $before['status']) : null,
                     'to_status' => $to,
                     'captain_id' => array_key_exists('captain_id', $after) ? $this->intOrNull($after['captain_id']) : null,
-                    'user_id' => $log->user_id,
+                    // Every transition is logged with who did it (create/apply take $by).
+                    'user_id' => $log->user_id ?? throw new LogicException("Order transition log {$log->id} has no user."),
                     'at' => $log->created_at,
                 ];
             })

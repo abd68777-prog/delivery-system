@@ -7,6 +7,7 @@ use App\Services\SettingsService;
 use App\Support\PhoneNormalizer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use LogicException;
 
 /**
  * What the 80mm invoice prints (openapi: Invoice, SRS §2.6). The customer's
@@ -32,7 +33,8 @@ class InvoiceResource extends JsonResource
     public function toArray(Request $request): array
     {
         $settings = app(SettingsService::class);
-        $captain = $this->captain;
+        // InvoiceService::ensurePrintable() refuses an order without a captain.
+        $captain = $this->captain ?? throw new LogicException("Order {$this->id} has no captain to invoice.");
 
         return [
             'office' => [
@@ -49,9 +51,9 @@ class InvoiceResource extends JsonResource
             'notes' => $this->notes,
             'fee' => $this->fee,
             'fee_old_currency' => $settings->invoiceShowOldCurrency() ? $this->fee * self::OLD_CURRENCY_RATE : null,
-            'captain_name' => $captain?->name,
+            'captain_name' => $captain->name,
             'is_duplicate' => $this->isDuplicate,
-            'whatsapp_url' => $captain === null ? null : PhoneNormalizer::whatsappUrl(
+            'whatsapp_url' => PhoneNormalizer::whatsappUrl(
                 $captain->mobile,
                 (string) __('orders.whatsapp_text', ['number' => $this->number]),
             ),

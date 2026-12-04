@@ -2414,7 +2414,9 @@ components:
         from_status: { oneOf: [{ $ref: '#/components/schemas/OrderStatus' }, { type: 'null' }] }
         to_status: { $ref: '#/components/schemas/OrderStatus' }
         captain: { oneOf: [{ $ref: '#/components/schemas/CaptainRef' }, { type: 'null' }] }
-        user: { $ref: '#/components/schemas/UserRef' }
+        user:
+          $ref: '#/components/schemas/UserRef'
+          description: دائمًا المستخدم الذي نفّذ الانتقال (لا null)، حتى لو نُفّذ من مهمة خلفية بلا جلسة.
         at: { $ref: '#/components/schemas/DateTime' }
     OrderCreateInput:
       type: object

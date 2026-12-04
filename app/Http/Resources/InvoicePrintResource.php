@@ -22,7 +22,8 @@ class InvoicePrintResource extends JsonResource
             'id' => $this->id,
             'order_id' => $this->order_id,
             'type' => $this->type,
-            'user' => $this->user === null ? null : ['id' => $this->user->id, 'name' => $this->user->name],
+            // invoice_prints.user_id is NOT NULL with a foreign key: always a user.
+            'user' => ['id' => $this->user->id, 'name' => $this->user->name],
             'is_duplicate' => $this->is_duplicate,
             'printed_at' => $this->created_at,
         ];

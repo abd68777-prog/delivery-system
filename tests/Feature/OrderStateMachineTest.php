@@ -302,6 +302,22 @@ class OrderStateMachineTest extends TestCase
     }
 
     #[Test]
+    public function a_transition_without_a_session_still_names_who_did_it(): void
+    {
+        // A job or a console command: nobody is authenticated, the user is $by.
+        $this->assertNull(auth()->user());
+
+        $order = $this->machine->create($this->newOrderAttributes(), $this->staff);
+        $order = $this->machine->apply($order, OrderTransition::Assign, $this->admin, Captain::factory()->create());
+
+        $this->assertSame(
+            [$this->staff->id, $this->admin->id],
+            ActivityLog::query()->where('entity_id', $order->id)->orderBy('id')->pluck('user_id')->all(),
+        );
+        $this->assertSame([$this->staff->id, $this->admin->id], $this->machine->history($order)->pluck('user_id')->all());
+    }
+
+    #[Test]
     public function each_log_line_carries_the_order_number(): void
     {
         $order = Order::factory()->create(['number' => 1042]);
