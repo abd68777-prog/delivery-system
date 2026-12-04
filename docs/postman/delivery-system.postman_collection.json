@@ -3675,6 +3675,79 @@
       ]
     },
     {
+      "name": "الإحصائيات",
+      "description": "صفحة إحصائيات المدير. للمدير فقط.",
+      "item": [
+        {
+          "name": "إحصائيات الفترة مقارنة بالفترة السابقة",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const stats = pm.response.json().data;",
+                  "pm.test('every work day of the period', () => pm.expect(stats.daily).to.have.lengthOf(stats.period.days));",
+                  "pm.test('24 hours', () => pm.expect(stats.hourly).to.have.lengthOf(24));",
+                  "pm.test('amounts are whole numbers', () => [stats.orders, stats.orders.previous].forEach((orders) => {",
+                  "    pm.expect(Number.isInteger(orders.fees_total)).to.equal(true);",
+                  "    pm.expect(Number.isInteger(orders.office_share_total)).to.equal(true);",
+                  "}));",
+                  "pm.test('the daily counts add up to the total', () => pm.expect(stats.daily.reduce((sum, day) => sum + day.orders, 0)).to.equal(stats.orders.total));",
+                  "pm.test('every order not cancelled is in one area row', () => pm.expect(stats.areas.reduce((sum, row) => sum + row.orders, 0))",
+                  "    .to.equal(stats.orders.total - stats.orders.cancelled));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stats"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "للمدير وحده. الافتراضي آخر 30 يوم عمل. الطلبات والمبالغ مع الفترة السابقة، ومنحنى يومي، وساعات الذروة، وأكثر الزبائن طلبًا، والمناطق، والكباتن، والزبائن الجدد.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "التقارير",
       "item": [
         {
@@ -4755,6 +4828,51 @@
                       "language": "json"
                     }
                   }
+                }
+              }
+            },
+            {
+              "name": "الموظف: الإحصائيات مرفوضة",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('status 403', () => pm.response.to.have.status(403));",
+                      "pm.test('code FORBIDDEN', () => pm.expect(pm.response.json().code).to.equal('FORBIDDEN'));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/stats",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "stats"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{staff_token}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               }
             },

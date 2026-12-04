@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SettingsController;
+use App\Http\Controllers\Api\V1\StatsController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -98,6 +99,7 @@ Route::prefix('v1')->group(function () {
         Route::post('accounting/captains/{captain}/payments/cancel-last', [AccountingController::class, 'cancelLastPayment'])->whereNumber('captain')->name('accounting.payments.cancel-last');
 
         // Reports (admin): computed on every read, by work days.
+        Route::get('stats', StatsController::class)->name('stats');
         Route::get('reports/orders', [ReportController::class, 'orders'])->name('reports.orders');
         Route::get('reports/cancellations', [ReportController::class, 'cancellations'])->name('reports.cancellations');
         Route::get('reports/absences', [ReportController::class, 'absences'])->name('reports.absences');

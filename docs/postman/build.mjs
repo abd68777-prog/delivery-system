@@ -897,6 +897,30 @@ const activityLogs = folder('سجل العمليات', [
     }),
 ]);
 
+const stats = folder('الإحصائيات', [
+    api('إحصائيات الفترة مقارنة بالفترة السابقة', 'GET', '/api/v1/stats', {
+        auth: bearer('admin_token'),
+        description: 'للمدير وحده. الافتراضي آخر 30 يوم عمل. الطلبات والمبالغ مع الفترة السابقة، ومنحنى يومي، وساعات الذروة، وأكثر الزبائن طلبًا، والمناطق، والكباتن، والزبائن الجدد.',
+        query: [
+            { key: 'from', value: '2026-12-01', disabled: true },
+            { key: 'to', value: '2026-12-31', disabled: true },
+        ],
+        test() {
+            pm.test('status 200', () => pm.response.to.have.status(200));
+            const stats = pm.response.json().data;
+            pm.test('every work day of the period', () => pm.expect(stats.daily).to.have.lengthOf(stats.period.days));
+            pm.test('24 hours', () => pm.expect(stats.hourly).to.have.lengthOf(24));
+            pm.test('amounts are whole numbers', () => [stats.orders, stats.orders.previous].forEach((orders) => {
+                pm.expect(Number.isInteger(orders.fees_total)).to.equal(true);
+                pm.expect(Number.isInteger(orders.office_share_total)).to.equal(true);
+            }));
+            pm.test('the daily counts add up to the total', () => pm.expect(stats.daily.reduce((sum, day) => sum + day.orders, 0)).to.equal(stats.orders.total));
+            pm.test('every order not cancelled is in one area row', () => pm.expect(stats.areas.reduce((sum, row) => sum + row.orders, 0))
+                .to.equal(stats.orders.total - stats.orders.cancelled));
+        },
+    }),
+], 'صفحة إحصائيات المدير. للمدير فقط.');
+
 const reports = folder('التقارير', [
     api('تقرير الطلبات حسب الفترة والكابتن', 'GET', '/api/v1/reports/orders', {
         auth: bearer('admin_token'),
@@ -1020,6 +1044,10 @@ const scenarios = folder('سيناريوهات القبول', [
             body: { text: 'سبب من الموظف' },
             test: expectError(403, 'FORBIDDEN'),
         }),
+        api('الموظف: الإحصائيات مرفوضة', 'GET', '/api/v1/stats', {
+            auth: bearer('staff_token'),
+            test: expectError(403, 'FORBIDDEN'),
+        }),
         api('الموظف: إضافة كابتن مرفوضة', 'POST', '/api/v1/captains', {
             auth: bearer('staff_token'),
             body: { name: 'كابتن', mobile: '0933000000' },
@@ -1103,7 +1131,7 @@ const collection = {
     },
     auth: bearer('token'),
     event: events({ test: collectionTest }),
-    item: [system, auth, users, settings, customers, captains, orders, accounting, activityLogs, reports, scenarios],
+    item: [system, auth, users, settings, customers, captains, orders, accounting, activityLogs, stats, reports, scenarios],
 };
 
 const secrets = ['clerk_secret_key', 'admin_clerk_user_id', 'staff_clerk_user_id', 'admin_session_id', 'staff_session_id', 'token', 'admin_token', 'staff_token'];

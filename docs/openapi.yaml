@@ -64,6 +64,8 @@ tags:
     description: §4.5، شاشة 10 — للمدير فقط
   - name: التقارير
     description: §4.6، شاشة 11 — للمدير فقط
+  - name: الإحصائيات
+    description: صفحة إحصائيات المدير — للمدير فقط
   - name: الإعدادات
     description: §4.7، شاشة 12
   - name: المستخدمون
@@ -1329,6 +1331,40 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
 
   # ───────────────────────────── التقارير ─────────────────────────────
+  /stats:
+    get:
+      tags: [الإحصائيات]
+      summary: إحصائيات الفترة مقارنة بالفترة السابقة
+      description: |
+        للمدير وحده (`reports.view`). كل الصفحة في طلب واحد، بعدد ثابت من الاستعلامات مهما كبرت البيانات، بلا كاش.
+        - الفترة بأيام العمل حسب وقت إنشاء الطلب، مثل التقارير: طلب الساعة 02:00 يتبع يوم العمل السابق.
+          الافتراضي آخر 30 يوم عمل حتى اليوم. `from` وحده = حتى اليوم، و`to` وحده = 30 يومًا تنتهي به.
+        - `orders.previous`: نفس الأرقام للفترة السابقة بنفس الطول (`period.previous_from` .. `previous_to`).
+          نسبة التغيّر تحسبها الواجهة، وتتجنّب القسمة على صفر.
+        - `daily` كل أيام الفترة بالترتيب، الفارغة بأصفار (للرسم البياني). `hourly` 24 خانة بتوقيت دمشق (ساعات الذروة).
+        - الترتيبات (`top_customers` و`areas` و`customers.active`) تعدّ الطلبات غير الملغاة، أي ما طُلب فعلًا.
+        - `areas`: منطقة الطلب لحظة حفظه. الطلبات التي ليس لعنوانها منطقة في صف واحد بـ `area: null`
+          («بلا منطقة»). `share` نسبة مئوية صحيحة، فقد لا يكون مجموعها 100 بالضبط.
+        - `captains.counts` حالة الكباتن الآن (لا في الفترة)، و`captains.top` أكثر 10 كباتن توصيلًا في الفترة.
+      operationId: getStats
+      x-roles: [admin]
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: الإحصائيات
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Stats' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
   /reports/orders:
     get:
       tags: [التقارير]
@@ -2628,6 +2664,121 @@ components:
         cancel_reason: { type: [string, 'null'] }
         cancelled_by: { oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }] }
         cancelled_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+
+    # ─── الإحصائيات ───
+    StatsOrders:
+      type: object
+      required: [total, delivered, cancelled, open, cancel_rate, fees_total, office_share_total, avg_fee, avg_wait_minutes, avg_delivery_minutes]
+      properties:
+        total: { type: integer, description: كل الطلبات المنشأة في الفترة }
+        delivered: { type: integer }
+        cancelled: { type: integer }
+        open: { type: integer, description: لم تُغلق بعد (بانتظار كابتن أو مع كابتن) }
+        cancel_rate: { type: integer, description: نسبة الملغاة من الكل، مئوية صحيحة }
+        fees_total: { $ref: '#/components/schemas/Money' }
+        office_share_total: { $ref: '#/components/schemas/Money' }
+        avg_fee: { $ref: '#/components/schemas/Money' }
+        avg_wait_minutes: { type: integer, description: 'متوسط الانتظار من إنشاء الطلب حتى إسناده (آخر إسناد)، بالدقائق' }
+        avg_delivery_minutes: { type: integer, description: متوسط مدة التوصيل من الإسناد حتى «تم التوصيل»، بالدقائق }
+      description: المبالغ والمتوسطات من الطلبات «تم التوصيل» فقط.
+    Stats:
+      type: object
+      required: [period, orders, daily, hourly, top_customers, areas, captains, customers]
+      properties:
+        period:
+          type: object
+          required: [from, to, days, previous_from, previous_to]
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+            days: { type: integer }
+            previous_from: { type: string, format: date }
+            previous_to: { type: string, format: date }
+        orders:
+          allOf:
+            - $ref: '#/components/schemas/StatsOrders'
+            - type: object
+              required: [previous]
+              properties:
+                previous: { $ref: '#/components/schemas/StatsOrders' }
+        daily:
+          type: array
+          items:
+            type: object
+            required: [work_day, orders, delivered, cancelled]
+            properties:
+              work_day: { type: string, format: date }
+              orders: { type: integer }
+              delivered: { type: integer }
+              cancelled: { type: integer }
+        hourly:
+          type: array
+          minItems: 24
+          maxItems: 24
+          items:
+            type: object
+            required: [hour, orders]
+            properties:
+              hour: { type: integer, minimum: 0, maximum: 23 }
+              orders: { type: integer }
+        top_customers:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [customer, orders, fees_total]
+            properties:
+              customer:
+                type: object
+                required: [id, name, mobile]
+                properties:
+                  id: { type: integer }
+                  name: { type: string }
+                  mobile: { $ref: '#/components/schemas/Mobile' }
+              orders: { type: integer }
+              fees_total: { $ref: '#/components/schemas/Money' }
+        areas:
+          type: array
+          items:
+            type: object
+            required: [area, orders, share]
+            properties:
+              area: { oneOf: [{ $ref: '#/components/schemas/AreaRef' }, { type: 'null' }] }
+              orders: { type: integer }
+              share: { type: integer, description: نسبة مئوية صحيحة من طلبات الفترة غير الملغاة }
+        captains:
+          type: object
+          required: [counts, top]
+          properties:
+            counts:
+              type: object
+              required: [total, active, inactive, available, busy, full, absent]
+              properties:
+                total: { type: integer }
+                active: { type: integer }
+                inactive: { type: integer }
+                available: { type: integer }
+                busy: { type: integer }
+                full: { type: integer }
+                absent: { type: integer }
+            top:
+              type: array
+              maxItems: 10
+              items:
+                type: object
+                required: [captain, delivered, fees_total, avg_delivery_minutes]
+                properties:
+                  captain: { $ref: '#/components/schemas/CaptainRef' }
+                  delivered: { type: integer }
+                  fees_total: { $ref: '#/components/schemas/Money' }
+                  avg_delivery_minutes: { type: integer }
+        customers:
+          type: object
+          required: [new, active, returning]
+          properties:
+            new: { type: integer, description: أُضيفوا في الفترة }
+            active: { type: integer, description: طلبوا في الفترة }
+            returning: { type: integer, description: طلبوا أكثر من مرة في الفترة }
 
     # ─── التقارير ───
     OrdersReportRow:
