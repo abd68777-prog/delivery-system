@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\CancelReasonController;
 use App\Http\Controllers\Api\V1\CaptainController;
 use App\Http\Controllers\Api\V1\CustomerController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\MeController;
@@ -21,6 +22,9 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware('auth:clerk')->group(function () {
         Route::get('me', MeController::class)->name('me');
+
+        // The operations board in one request (also the fallback poll, SRS §3.5).
+        Route::get('dashboard', DashboardController::class)->name('dashboard');
 
         // Quick search bar (SRS §5.2), limited per user: it fires as the user types.
         Route::get('search', SearchController::class)->middleware('throttle:search')->name('search');
