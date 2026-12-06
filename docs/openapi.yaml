@@ -11,7 +11,7 @@ info:
     ## قواعد عامة
     - كل المبالغ **أعداد صحيحة بالليرة السورية الجديدة** وحدها، بلا كسور (§2.7).
     - كل الأوقات من ساعة الخادم بتوقيت دمشق (`Asia/Damascus`)، بصيغة ISO-8601 مع الإزاحة (`+03:00` لا `Z`).
-    - كل استجابة تحمل الهيدر `X-Server-Time` (ساعة الخادم، مكشوف لـ CORS): الواجهة تحسب منه الأوقات الحية
+    - كل استجابة تحمل الهيدر `X-Server-Time` (ساعة الخادم، مكشوف لـ CORS مع `Content-Disposition`): الواجهة تحسب منه الأوقات الحية
       (مدة الانتظار، التأخر) بفرق ثابت عن ساعة الجهاز، ولا تعتمد على ساعة الجهاز.
     - حد عام 300 طلب بالدقيقة لكل IP (المكتب كله على IP واحد)؛ التجاوز = 429 `TOO_MANY_REQUESTS` مع `Retry-After`.
     - **يوم العمل** يبدأ الساعة 06:00 (قابل للتعديل من الإعدادات)، لا عند منتصف الليل. كل فلاتر `from`/`to`
@@ -1544,6 +1544,7 @@ paths:
           والمجموع لغير الملغاة فقط. في الغياب: صف لكل يوم غياب.
         - اسم الملف `report-{type}-{from|start}-{to|now}.xlsx`، فالواجهة تنزّله مباشرة (`Content-Disposition: attachment`)
           بتوكن Clerk نفسه (`fetch` ثم `blob`، لا رابط عادي لأن الرابط لا يحمل التوكن).
+          الاسم يُقرأ من `response.headers.get('Content-Disposition')`: الهيدر مكشوف لـ CORS.
         - نوع تقرير غير الأربعة = 404.
       operationId: exportReport
       x-roles: [admin]
@@ -2989,10 +2990,15 @@ components:
     RealtimeOrderQueued:
       type: object
       description: حمولة `order.queued`
-      required: [order, play_sound]
+      required: [order, play_sound, by]
       properties:
         order: { $ref: '#/components/schemas/OrderListItem' }
         play_sound: { type: boolean, description: يشغّل الصوت إن كان صوت التنبيه مفعّلًا في الإعدادات }
+        by:
+          description: |
+            من نفّذ العملية (أنشأ الطلب بلا كابتن أو سحبه من الكابتن). إن كان `by.id` هو المستخدم الحالي
+            (`GET /me`) فلا تشغّل الصوت على أجهزته: هو من فعلها. `null` لعملية من النظام.
+          oneOf: [{ $ref: '#/components/schemas/UserRef' }, { type: 'null' }]
     RealtimeOrderUpdated:
       type: object
       description: حمولة `order.updated`

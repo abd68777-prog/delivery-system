@@ -76,7 +76,7 @@ class RealtimeTest extends TestCase
 
         Event::assertDispatchedTimes(OrderCreated::class, 1);
         Event::assertDispatched(OrderCreated::class, fn (OrderCreated $e) => $e->orderId === $id);
-        Event::assertDispatched(OrderQueued::class, fn (OrderQueued $e) => $e->orderId === $id);
+        Event::assertDispatched(OrderQueued::class, fn (OrderQueued $e) => $e->orderId === $id && $e->byId === $this->staff->id);
         Event::assertNotDispatched(CaptainStatusChanged::class);
     }
 
@@ -163,7 +163,7 @@ class RealtimeTest extends TestCase
         $this->actingAsClerkUser($this->staff)->postJson("/api/v1/orders/{$order->id}/unassign")->assertOk();
 
         Event::assertDispatched(OrderUpdated::class, fn (OrderUpdated $e) => $e->orderId === $order->id);
-        Event::assertDispatched(OrderQueued::class, fn (OrderQueued $e) => $e->orderId === $order->id);
+        Event::assertDispatched(OrderQueued::class, fn (OrderQueued $e) => $e->orderId === $order->id && $e->byId === $this->staff->id);
         Event::assertDispatched(CaptainStatusChanged::class, fn (CaptainStatusChanged $e) => $e->captainId === $captain->id);
     }
 
@@ -350,9 +350,11 @@ class RealtimeTest extends TestCase
         $this->assertMatchesOpenApiSchema($created->broadcastWith(), 'OrderListItem');
         $this->assertSame($captain->id, $created->broadcastWith()['captain']['id'] ?? null);
 
-        $queued = (new OrderQueued($waiting->id))->broadcastWith();
+        $queued = (new OrderQueued($waiting->id, $this->staff->id))->broadcastWith();
         $this->assertMatchesOpenApiSchema($queued, 'RealtimeOrderQueued');
         $this->assertTrue($queued['play_sound']);
+        $this->assertSame(['id' => $this->staff->id, 'name' => 'سامر'], $queued['by']);
+        $this->assertMatchesOpenApiSchema((new OrderQueued($waiting->id, null))->broadcastWith(), 'RealtimeOrderQueued');
 
         $updated = (new OrderUpdated($order->id, $this->staff->id))->broadcastWith();
         $this->assertMatchesOpenApiSchema($updated, 'RealtimeOrderUpdated');
@@ -388,7 +390,7 @@ class RealtimeTest extends TestCase
     {
         $events = [
             'order.created' => new OrderCreated(1),
-            'order.queued' => new OrderQueued(1),
+            'order.queued' => new OrderQueued(1, null),
             'order.updated' => new OrderUpdated(1, null),
             'captain.status_changed' => new CaptainStatusChanged(1),
             'settings.updated' => new SettingsUpdated,

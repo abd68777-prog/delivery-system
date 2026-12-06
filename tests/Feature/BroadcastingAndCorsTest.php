@@ -112,13 +112,14 @@ class BroadcastingAndCorsTest extends TestCase
     }
 
     #[Test]
-    public function the_frontend_can_read_the_server_time_header(): void
+    public function the_frontend_can_read_the_server_time_and_the_file_name(): void
     {
         $user = User::factory()->linked()->create();
 
+        // Content-Disposition: the Excel file name of the report export.
         $this->actingAsClerkUser($user)
             ->getJson('/api/v1/me', ['Origin' => self::FRONTEND_ORIGIN])
-            ->assertHeader('Access-Control-Expose-Headers', 'X-Server-Time');
+            ->assertHeader('Access-Control-Expose-Headers', 'X-Server-Time, Content-Disposition');
     }
 
     #[Test]

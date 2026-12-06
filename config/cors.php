@@ -25,7 +25,8 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => ['X-Server-Time'],
+    // Content-Disposition: the Excel file name of GET /reports/{type}/export.
+    'exposed_headers' => ['X-Server-Time', 'Content-Disposition'],
 
     'max_age' => 3600,
 

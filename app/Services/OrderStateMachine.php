@@ -67,7 +67,7 @@ class OrderStateMachine
             event(new OrderCreated($order->id));
 
             if ($order->status === OrderStatus::New) {
-                event(new OrderQueued($order->id));
+                event(new OrderQueued($order->id, $by->id));
             }
 
             if ($captain !== null) {
@@ -197,7 +197,7 @@ class OrderStateMachine
         event(new OrderUpdated($order->id, $by->id));
 
         if ($order->status === OrderStatus::New) {
-            event(new OrderQueued($order->id));
+            event(new OrderQueued($order->id, $by->id));
         }
 
         foreach (array_unique(array_filter($captainIds)) as $captainId) {
