@@ -127,4 +127,11 @@ class BroadcastingAndCorsTest extends TestCase
     {
         $this->assertSame(['localhost'], config('reverb.apps.apps.0.allowed_origins'));
     }
+
+    #[Test]
+    public function reverb_accepts_a_handshake_carrying_large_cookies(): void
+    {
+        // Clerk's cookies alone passed the old 10KB limit (413 on the handshake).
+        $this->assertGreaterThanOrEqual(65_536, config('reverb.servers.reverb.max_request_size'));
+    }
 }

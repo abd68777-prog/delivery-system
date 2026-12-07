@@ -25,9 +25,12 @@ use LogicException;
 class ActivityLogger
 {
     /**
-     * Fields that never go into before/after.
+     * Fields that never go into before/after: timestamps and technical
+     * columns that mean nothing on the log screen (the id is the line's
+     * entity_id, client_uuid only stops double saves, clerk_id is the sign-in
+     * link, is_modified follows fee_modified / share_modified).
      */
-    private const IGNORED = ['created_at', 'updated_at'];
+    private const IGNORED = ['id', 'created_at', 'updated_at', 'client_uuid', 'clerk_id', 'is_modified'];
 
     public function __construct(private readonly ActivityTexts $texts) {}
 

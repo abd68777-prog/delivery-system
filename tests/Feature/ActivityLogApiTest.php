@@ -158,6 +158,11 @@ class ActivityLogApiTest extends TestCase
         $this->assertEquals(['before' => null, 'after' => 'خالد'], $texts['captain_id'] ?? null);
         $this->assertEquals(['before' => null, 'after' => 'الشعلان'], $texts['address_id'] ?? null);
         $this->assertEquals(['before' => null, 'after' => 'الموظف'], $texts['created_by'] ?? null);
+
+        // No technical column on the log screen.
+        $after = ActivityLog::query()->where('entity_type', EntityType::Order)->sole()->after ?? [];
+        $this->assertArrayHasKey('body', $after);
+        $this->assertSame([], array_intersect_key($after, array_flip(['id', 'client_uuid', 'is_modified', 'created_at', 'updated_at'])));
     }
 
     #[Test]

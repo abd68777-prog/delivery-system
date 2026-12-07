@@ -36,7 +36,9 @@ return [
             'options' => [
                 'tls' => [],
             ],
-            'max_request_size' => env('REVERB_MAX_REQUEST_SIZE', 10_000),
+            // The browser sends all the domain's cookies (Clerk's among them)
+            // with the WebSocket handshake: 10KB refused it with a 413.
+            'max_request_size' => env('REVERB_MAX_REQUEST_SIZE', 65_536),
             'scaling' => [
                 'enabled' => env('REVERB_SCALING_ENABLED', false),
                 'channel' => env('REVERB_SCALING_CHANNEL', 'reverb'),

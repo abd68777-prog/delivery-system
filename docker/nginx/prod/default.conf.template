@@ -32,6 +32,8 @@ server {
 
     # The largest upload is the office logo (2MB).
     client_max_body_size 5M;
+    # Clerk's cookies make large headers (the WebSocket handshake carries them all).
+    large_client_header_buffers 4 32k;
     charset utf-8;
 
     add_header Strict-Transport-Security "max-age=31536000" always;
