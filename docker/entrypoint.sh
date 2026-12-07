@@ -19,7 +19,7 @@ fi
 # In production it has to come from the environment.
 if [ -z "${APP_KEY}" ] && ! grep -qE '^APP_KEY=.+' .env; then
     if [ "${APP_ENV}" = "production" ]; then
-        echo "[entrypoint] ERROR: APP_KEY is not set. Generate one with 'php artisan key:generate --show' and pass it as an environment variable." >&2
+        echo '[entrypoint] ERROR: APP_KEY is not set. Generate one with: echo "base64:$(openssl rand -base64 32)" and put it in APP_KEY in .env.' >&2
         exit 1
     fi
     echo "[entrypoint] generating APP_KEY (development only)"

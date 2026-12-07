@@ -40,7 +40,7 @@ cp .env.production.example .env
 nano .env        # املأ كل قيمة فارغة (الشرح داخل الملف)
 
 # 3. مفتاح Laravel (مرة واحدة، ويبقى نفسه دائمًا)
-docker compose -f docker-compose.prod.yml run --rm --no-deps app php artisan key:generate --show
+echo "base64:$(openssl rand -base64 32)"
 #    انسخ الناتج إلى APP_KEY في .env
 
 # 4. النشر
@@ -59,6 +59,8 @@ chmod +x deploy.sh
 5. يفحص `https://DOMAIN/api/v1/health`، ويتوقف برسالة واضحة إن لم يجب.
 
 **بعد النشر:** المدير الأول يسجّل الدخول من الواجهة بإيميله (Clerk)، ثم يضيف باقي المستخدمين من شاشة المستخدمين.
+
+**بعد أول نشر:** امشِ على [قائمة الفحص](DEPLOY_CHECKLIST.md) بندًا بندًا.
 
 ## التحديث
 
