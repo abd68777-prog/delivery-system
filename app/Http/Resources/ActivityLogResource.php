@@ -40,14 +40,16 @@ class ActivityLogResource extends JsonResource
 
     /**
      * The changed fields with their Arabic name (lang/ar/activity.php), in
-     * the order they were logged; raw values, as in before / after.
+     * the order they were logged; raw values, as in before / after, and for
+     * a field that holds an id the text it pointed at when it was logged.
      *
-     * @return list<array{field: string, label: string, before: mixed, after: mixed}>
+     * @return list<array{field: string, label: string, before: mixed, after: mixed, before_text: string|null, after_text: string|null}>
      */
     private function changes(): array
     {
         $before = $this->before ?? [];
         $after = $this->after ?? [];
+        $texts = $this->texts ?? [];
         $changes = [];
 
         foreach (array_keys($before + $after) as $field) {
@@ -59,6 +61,8 @@ class ActivityLogResource extends JsonResource
                 'label' => Lang::has($key) ? (string) __($key) : $field,
                 'before' => $before[$field] ?? null,
                 'after' => $after[$field] ?? null,
+                'before_text' => $texts[$field]['before'] ?? null,
+                'after_text' => $texts[$field]['after'] ?? null,
             ];
         }
 

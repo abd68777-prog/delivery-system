@@ -5,9 +5,18 @@ namespace Tests\Feature;
 use App\Enums\ActivityEvent;
 use App\Enums\EntityType;
 use App\Models\ActivityLog;
+use App\Models\Area;
+use App\Models\CancelReason;
+use App\Models\Captain;
+use App\Models\Customer;
+use App\Models\CustomerAddress;
 use App\Models\User;
+use App\Services\ActivityLogger;
+use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Concerns\InteractsWithClerk;
 use Tests\TestCase;
@@ -57,7 +66,7 @@ class ActivityLogApiTest extends TestCase
                     'event' => 'updated',
                     'before' => ['fee' => 150],
                     'after' => ['fee' => 200],
-                    'changes' => [['field' => 'fee', 'label' => 'الأجرة', 'before' => 150, 'after' => 200]],
+                    'changes' => [['field' => 'fee', 'label' => 'الأجرة', 'before' => 150, 'after' => 200, 'before_text' => null, 'after_text' => null]],
                     'user' => ['id' => $this->staff->id, 'name' => 'الموظف'],
                     'created_at' => '2026-12-01T10:00:00+03:00',
                 ]],
@@ -80,9 +89,75 @@ class ActivityLogApiTest extends TestCase
             ->getJson('/api/v1/activity-logs')
             ->assertOk()
             ->assertJsonPath('data.0.changes', [
-                ['field' => 'default_fee', 'label' => 'الأجرة الافتراضية', 'before' => 150, 'after' => 200],
-                ['field' => 'office_logo_path', 'label' => 'شعار المكتب', 'before' => null, 'after' => 'logo/a.png'],
+                ['field' => 'default_fee', 'label' => 'الأجرة الافتراضية', 'before' => 150, 'after' => 200, 'before_text' => null, 'after_text' => null],
+                ['field' => 'office_logo_path', 'label' => 'شعار المكتب', 'before' => null, 'after' => 'logo/a.png', 'before_text' => null, 'after_text' => null],
             ]);
+    }
+
+    #[Test]
+    public function an_id_field_carries_the_name_it_had_when_it_was_logged(): void
+    {
+        $ahmad = Captain::factory()->create(['name' => 'أحمد']);
+        $samer = Captain::factory()->create(['name' => 'سامر']);
+        $customer = Customer::factory()->create(['name' => 'أبو أحمد']);
+        $address = CustomerAddress::factory()->for($customer)->create(['text' => 'المزة، بناية 4']);
+        $area = Area::create(['name' => 'المزة']);
+        $reason = CancelReason::create(['text' => 'الزبون ألغى']);
+
+        DB::transaction(fn () => app(ActivityLogger::class)->logFor(EntityType::Order, 7, ActivityEvent::Updated, [
+            'captain_id' => $ahmad->id, 'address_id' => null, 'fee' => 150, 'locked_by_payment_id' => null,
+        ], [
+            'captain_id' => $samer->id, 'address_id' => $address->id, 'fee' => 200, 'locked_by_payment_id' => 12,
+            'customer_id' => $customer->id, 'area_id' => $area->id, 'cancel_reason_id' => $reason->id,
+            'created_by' => $this->staff->id, 'print_id' => 3, 'received_by' => 999999,
+        ]));
+
+        // Renamed afterwards: the line keeps the name of that moment.
+        $samer->update(['name' => 'سامر الجديد']);
+
+        $changes = $this->actingAsClerkUser($this->admin)
+            ->getJson('/api/v1/activity-logs')
+            ->assertOk()
+            ->collect('data.0.changes')
+            ->keyBy('field')
+            ->map(fn (array $change) => [$change['before_text'], $change['after_text']])
+            ->all();
+
+        // The JSON column keeps no key order: compared field by field.
+        $this->assertEquals([
+            'captain_id' => ['أحمد', 'سامر'],
+            'address_id' => [null, 'المزة، بناية 4'],
+            'fee' => [null, null],
+            'locked_by_payment_id' => [null, '#12'],
+            'customer_id' => [null, 'أبو أحمد'],
+            'area_id' => [null, 'المزة'],
+            'cancel_reason_id' => [null, 'الزبون ألغى'],
+            'created_by' => [null, 'الموظف'],
+            'print_id' => [null, '#3'],
+            'received_by' => [null, null], // no such user: the raw id only
+        ], $changes);
+    }
+
+    #[Test]
+    public function logging_an_order_through_the_api_names_its_captain_and_address(): void
+    {
+        $this->seed(SettingsSeeder::class);
+        $captain = Captain::factory()->create(['name' => 'خالد']);
+        $address = CustomerAddress::factory()->create(['text' => 'الشعلان']);
+
+        $this->actingAsClerkUser($this->staff)->postJson('/api/v1/orders', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $address->customer_id,
+            'address_id' => $address->id,
+            'captain_id' => $captain->id,
+            'body' => 'ربطة خبز',
+        ])->assertCreated();
+
+        $texts = ActivityLog::query()->where('entity_type', EntityType::Order)->sole()->texts ?? [];
+
+        $this->assertEquals(['before' => null, 'after' => 'خالد'], $texts['captain_id'] ?? null);
+        $this->assertEquals(['before' => null, 'after' => 'الشعلان'], $texts['address_id'] ?? null);
+        $this->assertEquals(['before' => null, 'after' => 'الموظف'], $texts['created_by'] ?? null);
     }
 
     #[Test]

@@ -2958,12 +2958,27 @@ components:
         - activated
     ActivityChange:
       type: object
-      required: [field, label, before, after]
+      required: [field, label, before, after, before_text, after_text]
       properties:
         field: { type: string, example: default_fee }
         label: { type: string, example: الأجرة الافتراضية }
         before: { description: القيمة قبل؛ null إن لم تكن موجودة }
         after: { description: القيمة بعد؛ null إن لم تكن موجودة }
+        before_text:
+          type: [string, 'null']
+          example: أحمد
+          description: |
+            للحقول التي قيمتها معرّف سجل آخر فقط، النص الذي يشير إليه وقت التسجيل (تغيير الاسم لاحقًا لا يغيّره):
+            - الاسم: `captain_id` و`customer_id` و`user_id` و`created_by` و`recorded_by` و`received_by` و`cancelled_by`
+            - نص العنوان: `address_id`
+            - اسم المنطقة: `area_id`
+            - نص السبب: `cancel_reason_id`
+            - «#رقم»: `locked_by_payment_id` و`print_id`
+            null لباقي الحقول، وحين القيمة null، وفي أسطر السجل الأقدم من هذه الميزة (اعرض القيمة الخام حينها).
+        after_text:
+          type: [string, 'null']
+          example: سامر
+          description: مثل `before_text` للقيمة بعد.
     ActivityLog:
       type: object
       required: [id, entity_type, entity_id, order_number, event, before, after, changes, user, created_at]

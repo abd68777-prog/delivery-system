@@ -29,6 +29,8 @@ class ActivityLogger
      */
     private const IGNORED = ['created_at', 'updated_at'];
 
+    public function __construct(private readonly ActivityTexts $texts) {}
+
     /**
      * Log an event on a model. before/after should hold only the changed fields.
      * $by is who did it when the caller knows it (an order transition always
@@ -130,6 +132,8 @@ class ActivityLogger
             'event' => $event,
             'before' => $before === [] ? null : $before,
             'after' => $after === [] ? null : $after,
+            // The names behind the ids (captain, address, reason...), as they are now.
+            'texts' => $this->texts->describe($before ?? [], $after ?? []),
             'user_id' => $by->id ?? Auth::id(), // null for system actions
         ]);
     }

@@ -23,11 +23,12 @@ use Illuminate\Support\Carbon;
  * @property ActivityEvent $event
  * @property array<string, mixed>|null $before
  * @property array<string, mixed>|null $after
+ * @property array<string, array{before: string|null, after: string|null}>|null $texts
  * @property int|null $user_id
  * @property Carbon $created_at
  */
 #[UseEloquentBuilder(AppendOnlyBuilder::class)]
-#[Fillable(['entity_type', 'entity_id', 'order_number', 'event', 'before', 'after', 'user_id'])]
+#[Fillable(['entity_type', 'entity_id', 'order_number', 'event', 'before', 'after', 'texts', 'user_id'])]
 class ActivityLog extends Model
 {
     public const UPDATED_AT = null;
@@ -42,6 +43,7 @@ class ActivityLog extends Model
             'event' => ActivityEvent::class,
             'before' => 'array',
             'after' => 'array',
+            'texts' => 'array',
         ];
     }
 

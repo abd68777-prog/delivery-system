@@ -3593,9 +3593,13 @@
                   "pm.test('paginated', () => pm.expect(body.meta).to.include.keys('current_page', 'per_page', 'total', 'last_page'));",
                   "pm.test('times have the office offset', () => body.data.forEach((line) => pm.expect(line.created_at).to.match(/[+-]\\d{2}:\\d{2}$/)));",
                   "pm.test('each change has an Arabic label', () => body.data.forEach((line) => line.changes.forEach((change) => {",
-                  "    pm.expect(change).to.have.all.keys('field', 'label', 'before', 'after');",
+                  "    pm.expect(change).to.have.all.keys('field', 'label', 'before', 'after', 'before_text', 'after_text');",
                   "    pm.expect(change.label).to.match(/[؀-ۿ]/);",
-                  "})));"
+                  "})));",
+                  "// An id field (captain, address, reason...) carries its text from the moment it was logged.",
+                  "pm.test('id fields are named', () => body.data.forEach((line) => line.changes",
+                  "    .filter((change) => ['captain_id', 'address_id', 'customer_id', 'created_by'].includes(change.field) && change.after !== null)",
+                  "    .forEach((change) => pm.expect(change.after_text).to.be.a('string').and.not.empty)));"
                 ]
               }
             }
