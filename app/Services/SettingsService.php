@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Enums\ActivityEvent;
 use App\Enums\EntityType;
+use App\Enums\OfficeShareMode;
 use App\Events\SettingsUpdated;
 use App\Models\ActivityLog;
+use App\Models\Order;
 use App\Models\Setting;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -82,6 +84,34 @@ class SettingsService
     public function defaultOfficeShare(): int
     {
         return (int) $this->get('default_office_share', 0);
+    }
+
+    public function officeShareMode(): OfficeShareMode
+    {
+        return OfficeShareMode::tryFrom((string) $this->get('office_share_mode')) ?? OfficeShareMode::Fixed;
+    }
+
+    /** Whole percent, 0-100. */
+    public function officeSharePercent(): int
+    {
+        return (int) $this->get('office_share_percent', 0);
+    }
+
+    /**
+     * The office share of a new order with this fee, and the percentage it
+     * was taken at (null for a fixed amount). Both are kept on the order.
+     *
+     * @return array{share: int, percent: int|null}
+     */
+    public function officeShareFor(int $fee): array
+    {
+        if ($this->officeShareMode() === OfficeShareMode::Percent) {
+            $percent = $this->officeSharePercent();
+
+            return ['share' => Order::percentShare($fee, $percent), 'percent' => $percent];
+        }
+
+        return ['share' => $this->defaultOfficeShare(), 'percent' => null];
     }
 
     public function maxOpenOrdersPerCaptain(): int

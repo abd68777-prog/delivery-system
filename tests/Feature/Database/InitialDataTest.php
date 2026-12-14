@@ -28,6 +28,8 @@ class InitialDataTest extends TestCase
             'office_logo_path' => null,
             'office_name' => null,
             'office_phone' => null,
+            'office_share_mode' => 'fixed',
+            'office_share_percent' => 10,
             'waiting_alert_minutes' => 10,
             'work_day_start' => '06:00',
         ], Setting::query()->orderBy('key')->pluck('value', 'key')->all());

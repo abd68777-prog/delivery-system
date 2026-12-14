@@ -32,6 +32,8 @@ class SettingsResource extends JsonResource
             'office_logo_url' => $settings->officeLogoUrl(),
             'default_fee' => $settings->defaultFee(),
             'default_office_share' => $settings->defaultOfficeShare(),
+            'office_share_mode' => $settings->officeShareMode()->value,
+            'office_share_percent' => $settings->officeSharePercent(),
             'max_open_orders_per_captain' => $settings->maxOpenOrdersPerCaptain(),
             'work_day_start' => $settings->workDayStart(),
             'invoice_show_old_currency' => $settings->invoiceShowOldCurrency(),

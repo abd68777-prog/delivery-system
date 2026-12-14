@@ -216,6 +216,8 @@ return [
         'logo' => 'الشعار',
         'default_fee' => 'الأجرة الافتراضية',
         'default_office_share' => 'حصة المكتب الافتراضية',
+        'office_share_mode' => 'طريقة حساب حصة المكتب',
+        'office_share_percent' => 'نسبة حصة المكتب من الأجرة',
         'max_open_orders_per_captain' => 'الحد الأقصى للطلبات المفتوحة لكل كابتن',
         'work_day_start' => 'بداية يوم العمل',
         'invoice_show_old_currency' => 'إظهار العملة القديمة على الفاتورة',

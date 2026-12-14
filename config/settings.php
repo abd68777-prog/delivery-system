@@ -25,6 +25,9 @@ return [
         'default_fee' => 150,
 
         'default_office_share' => 0,
+        // 'fixed' (default_office_share) or 'percent' (office_share_percent of the fee).
+        'office_share_mode' => 'fixed',
+        'office_share_percent' => 10, // allowed 0-100
         'max_open_orders_per_captain' => 2, // allowed 1-5
         'work_day_start' => '06:00',
         'invoice_show_old_currency' => false,

@@ -185,6 +185,42 @@ class OrderEditTest extends TestCase
     }
 
     #[Test]
+    public function a_share_taken_as_a_percentage_follows_the_new_fee(): void
+    {
+        $order = Order::factory()->create(['fee' => 5000, 'office_share' => 500, 'share_percent' => 10]);
+
+        $this->actingAsClerkUser($this->staff)
+            ->patchJson("/api/v1/orders/{$order->id}", ['updated_at' => '2026-12-02T14:30:00+03:00', 'fee' => 6005])
+            ->assertOk()
+            ->assertJsonPath('data.fee', 6005)
+            ->assertJsonPath('data.share_modified', false)
+            ->assertJsonMissingPath('data.office_share'); // staff
+
+        $this->assertSame(601, $order->fresh()?->office_share); // 600.5
+
+        $log = ActivityLog::query()->where('event', ActivityEvent::Updated)->sole();
+        $this->assertEquals(['fee' => 5000, 'office_share' => 500, 'fee_modified' => false], $log->before);
+        $this->assertEquals(['fee' => 6005, 'office_share' => 601, 'fee_modified' => true], $log->after);
+    }
+
+    #[Test]
+    public function a_share_set_by_hand_or_fixed_stays_when_the_fee_changes(): void
+    {
+        $byHand = Order::factory()->create(['fee' => 5000, 'office_share' => 700, 'share_percent' => 10, 'share_modified' => true]);
+        $fixed = Order::factory()->create(['fee' => 5000, 'office_share' => 300, 'share_percent' => null]);
+
+        foreach ([$byHand, $fixed] as $order) {
+            $this->actingAsClerkUser($this->admin)
+                ->patchJson("/api/v1/orders/{$order->id}", ['updated_at' => '2026-12-02T14:30:00+03:00', 'fee' => 8000])
+                ->assertOk()
+                ->assertJsonPath('data.fee', 8000);
+        }
+
+        $this->assertSame(700, $byHand->fresh()?->office_share);
+        $this->assertSame(300, $fixed->fresh()?->office_share);
+    }
+
+    #[Test]
     public function the_admin_edits_the_office_share_of_one_order(): void
     {
         $order = Order::factory()->delivered()->create(['fee' => 150, 'office_share' => 50]);

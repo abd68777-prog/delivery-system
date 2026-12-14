@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\ActivityEvent;
 use App\Enums\EntityType;
+use App\Enums\OfficeShareMode;
 use App\Models\ActivityLog;
 use App\Models\User;
 use App\Services\SettingsService;
@@ -49,6 +50,8 @@ class SettingsApiTest extends TestCase
                 'office_logo_url' => null,
                 'default_fee' => 150,
                 'default_office_share' => 0,
+                'office_share_mode' => 'fixed',
+                'office_share_percent' => 10,
                 'max_open_orders_per_captain' => 2,
                 'work_day_start' => '06:00',
                 'invoice_show_old_currency' => false,
@@ -96,6 +99,21 @@ class SettingsApiTest extends TestCase
     }
 
     #[Test]
+    public function the_admin_switches_the_office_share_to_a_percentage_of_the_fee(): void
+    {
+        $this->actingAsClerkUser($this->admin)
+            ->putJson('/api/v1/settings', ['office_share_mode' => 'percent', 'office_share_percent' => '15'])
+            ->assertOk()
+            ->assertJsonPath('data.office_share_mode', 'percent')
+            ->assertJsonPath('data.office_share_percent', 15);
+
+        $log = ActivityLog::query()->sole();
+        $this->assertEquals(['office_share_mode' => 'fixed', 'office_share_percent' => 10], $log->before);
+        $this->assertEquals(['office_share_mode' => 'percent', 'office_share_percent' => 15], $log->after);
+        $this->assertSame(OfficeShareMode::Percent, app(SettingsService::class)->officeShareMode());
+    }
+
+    #[Test]
     public function saving_the_same_values_writes_no_log(): void
     {
         $this->actingAsClerkUser($this->admin)
@@ -116,11 +134,15 @@ class SettingsApiTest extends TestCase
                 'work_day_start' => '6:00',
                 'waiting_alert_minutes' => 0,
                 'alert_sound_enabled' => 'maybe',
+                'office_share_mode' => 'half',
+                'office_share_percent' => 101,
             ])
             ->assertUnprocessable()
             ->assertJsonPath('code', 'VALIDATION_FAILED')
             ->assertJsonPath('errors.max_open_orders_per_captain.0', 'يجب أن تكون قيمة الحد الأقصى للطلبات المفتوحة لكل كابتن بين 1 و 5.')
             ->assertJsonPath('errors.work_day_start.0', 'اكتب بداية يوم العمل بالشكل HH:MM، مثل 06:00.')
+            ->assertJsonPath('errors.office_share_mode.0', 'قيمة طريقة حساب حصة المكتب المختارة غير صالحة.')
+            ->assertJsonPath('errors.office_share_percent.0', 'يجب أن تكون قيمة نسبة حصة المكتب من الأجرة بين 0 و 100.')
             ->assertJsonValidationErrors(['default_fee', 'default_office_share', 'waiting_alert_minutes', 'alert_sound_enabled'], 'errors');
 
         $this->assertSame(2, app(SettingsService::class)->maxOpenOrdersPerCaptain());

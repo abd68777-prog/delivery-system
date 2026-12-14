@@ -62,11 +62,12 @@ class OrderService
             $address = CustomerAddress::query()->lockForUpdate()->findOrFail($data['address_id']);
             $customer = Customer::query()->findOrFail($data['customer_id']);
 
-            // Fee and office share are fixed on the order now; later changes
-            // to the settings do not touch it.
+            // Fee and office share (with the percentage it was taken at) are
+            // fixed on the order now; later changes to the settings do not
+            // touch it.
             $defaultFee = $this->settings->defaultFee();
             $fee = $data['fee'] ?? $defaultFee;
-            $share = $this->settings->defaultOfficeShare();
+            ['share' => $share, 'percent' => $sharePercent] = $this->settings->officeShareFor($fee);
 
             if ($share > $fee) {
                 throw new ApiException(ErrorCode::ShareGreaterThanFee, context: ['fee' => $fee, 'office_share' => $share]);
@@ -100,6 +101,7 @@ class OrderService
                 'notes' => $data['notes'] ?? null,
                 'fee' => $fee,
                 'office_share' => $share,
+                'share_percent' => $sharePercent,
                 'fee_modified' => $fee !== $defaultFee,
                 'share_modified' => false,
                 'delivery_method' => ($data['delivery_method'] ?? null) ?? $deliveryMethod->value,
@@ -227,7 +229,8 @@ class OrderService
 
     /**
      * Edit the text, address, notes, fee or invoice method until the order is
-     * final (SRS §2.5, §4.4). Raising the fee never raises the office share.
+     * final (SRS §2.5, §4.4). A fixed office share stays as it is when the
+     * fee changes; a share taken as a percentage follows the new fee.
      * Refused with STALE_ORDER when the order changed since the client read it.
      *
      * @param  array{body?: string, address_id?: int, notes?: string|null, fee?: int, delivery_method?: string}  $changes
@@ -251,7 +254,13 @@ class OrderService
             if (isset($changes['fee']) && $changes['fee'] !== $locked->fee) {
                 $this->ensureMoneyEditable($locked);
 
-                if ($locked->office_share > $changes['fee']) {
+                // A share taken as a percentage follows the new fee, at the
+                // order's own percentage, unless the admin set it by hand.
+                if ($locked->share_percent !== null && ! $locked->share_modified) {
+                    $changes['office_share'] = Order::percentShare($changes['fee'], $locked->share_percent);
+                }
+
+                if (($changes['office_share'] ?? $locked->office_share) > $changes['fee']) {
                     throw new ApiException(ErrorCode::ShareGreaterThanFee, context: ['fee' => $changes['fee'], 'office_share' => $locked->office_share]);
                 }
 

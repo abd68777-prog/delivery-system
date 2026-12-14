@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\OfficeShareMode;
 use App\Enums\Permission;
 use App\Rules\MoneyAmount;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * Edit the operational settings (SRS §4.7, openapi: SettingsInput). Every key
@@ -12,7 +14,7 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class UpdateSettingsRequest extends FormRequest
 {
-    private const INTEGERS = ['default_fee', 'default_office_share', 'max_open_orders_per_captain', 'waiting_alert_minutes', 'late_alert_minutes'];
+    private const INTEGERS = ['default_fee', 'default_office_share', 'office_share_percent', 'max_open_orders_per_captain', 'waiting_alert_minutes', 'late_alert_minutes'];
 
     private const BOOLEANS = ['invoice_show_old_currency', 'alert_sound_enabled'];
 
@@ -31,6 +33,8 @@ class UpdateSettingsRequest extends FormRequest
             'office_phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'default_fee' => ['sometimes', 'required', new MoneyAmount],
             'default_office_share' => ['sometimes', 'required', new MoneyAmount],
+            'office_share_mode' => ['sometimes', 'required', Rule::enum(OfficeShareMode::class)],
+            'office_share_percent' => ['sometimes', 'required', 'integer', 'between:0,100'],
             'max_open_orders_per_captain' => ['sometimes', 'required', 'integer', 'between:1,5'],
             'work_day_start' => ['sometimes', 'required', 'date_format:H:i'],
             'invoice_show_old_currency' => ['sometimes', 'required', 'boolean'],

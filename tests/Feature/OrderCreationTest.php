@@ -91,6 +91,56 @@ class OrderCreationTest extends TestCase
     }
 
     #[Test]
+    public function the_office_share_is_a_percentage_of_the_fee_rounded_to_the_nearest_pound(): void
+    {
+        $this->setSetting('office_share_mode', 'percent');
+        $this->setSetting('office_share_percent', 10);
+        $this->setSetting('default_office_share', 999); // not used in percent mode
+        $admin = User::factory()->admin()->linked()->create();
+
+        $this->createOrder(['fee' => 2345], $admin)
+            ->assertCreated()
+            ->assertJsonPath('data.office_share', 235) // 234.5
+            ->assertJsonPath('data.share_percent', 10)
+            ->assertJsonPath('data.share_modified', false);
+
+        $this->createOrder(['fee' => 2344], $admin)->assertJsonPath('data.office_share', 234); // 234.4
+        $this->createOrder([], $admin)->assertJsonPath('data.office_share', 15); // the default fee, 150
+
+        // A later change to the settings does not touch the saved orders.
+        $this->setSetting('office_share_percent', 20);
+        $this->setSetting('office_share_mode', 'fixed');
+        $first = Order::query()->where('fee', 2345)->sole();
+        $this->assertSame(235, $first->office_share);
+        $this->assertSame(10, $first->share_percent);
+    }
+
+    #[Test]
+    public function staff_never_sees_the_share_percentage(): void
+    {
+        $this->setSetting('office_share_mode', 'percent');
+
+        $this->createOrder()
+            ->assertCreated()
+            ->assertJsonMissingPath('data.office_share')
+            ->assertJsonMissingPath('data.share_percent');
+
+        $this->assertSame(15, Order::query()->sole()->office_share);
+    }
+
+    #[Test]
+    public function a_fixed_share_keeps_no_percentage(): void
+    {
+        $this->setSetting('default_office_share', 30);
+        $admin = User::factory()->admin()->linked()->create();
+
+        $this->createOrder(['fee' => 1000], $admin)
+            ->assertCreated()
+            ->assertJsonPath('data.office_share', 30)
+            ->assertJsonPath('data.share_percent', null);
+    }
+
+    #[Test]
     public function a_different_fee_marks_the_order_fee_modified(): void
     {
         $this->createOrder(['fee' => 200])

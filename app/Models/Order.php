@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $notes
  * @property int $fee
  * @property int $office_share
+ * @property int|null $share_percent
  * @property bool $fee_modified
  * @property bool $share_modified
  * @property int|null $captain_id
@@ -94,6 +95,15 @@ class Order extends Model
     }
 
     /**
+     * A percentage of a fee in whole pounds, rounded to the nearest pound
+     * (half up): 10% of 2345 is 235. Integers only, no floats.
+     */
+    public static function percentShare(int $fee, int $percent): int
+    {
+        return intdiv($fee * $percent + 50, 100);
+    }
+
+    /**
      * @return BelongsTo<Customer, $this>
      */
     public function customer(): BelongsTo
@@ -121,6 +131,7 @@ class Order extends Model
             'delivery_method' => DeliveryMethod::class,
             'fee' => 'integer',
             'office_share' => 'integer',
+            'share_percent' => 'integer',
             'fee_modified' => 'boolean',
             'share_modified' => 'boolean',
             'assigned_at' => 'datetime',
