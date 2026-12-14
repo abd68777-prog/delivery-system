@@ -202,7 +202,9 @@ const system = folder('النظام', [
         test() {
             pm.test('status 200', () => pm.response.to.have.status(200));
             pm.test('status ok', () => pm.expect(pm.response.json().data.status).to.equal('ok'));
+            pm.test('database, cache and queue checked', () => pm.expect(pm.response.json().data.checks).to.eql({ database: 'ok', cache: 'ok', queue: 'ok' }));
         },
+        description: 'عام بلا توكن. يفحص قاعدة البيانات والكاش والطابور؛ أي خدمة معطّلة = 503 SERVICE_UNAVAILABLE برسالة تسمّيها.',
     }),
 ]);
 
@@ -267,12 +269,17 @@ const settings = folder('الإعدادات', [
         test() {
             pm.test('status 200', () => pm.response.to.have.status(200));
             pm.test('amounts are integers', () => pm.expect(Number.isInteger(pm.response.json().data.default_fee)).to.equal(true));
+            pm.test('office share: fixed amount or percentage of the fee', () => {
+                const data = pm.response.json().data;
+                pm.expect(['fixed', 'percent']).to.include(data.office_share_mode);
+                pm.expect(data.office_share_percent).to.be.within(0, 100);
+            });
         },
     }),
 
     api('تعديل الإعدادات', 'PUT', '/api/v1/settings', {
         auth: bearer('admin_token'),
-        description: 'كل حقل اختياري؛ يُغيَّر ما يُرسل فقط ويُسجَّل. يسري على الطلبات الجديدة فقط.',
+        description: 'كل حقل اختياري؛ يُغيَّر ما يُرسل فقط ويُسجَّل. يسري على الطلبات الجديدة فقط. حصة المكتب نسبةً من الأجرة: office_share_mode = percent مع office_share_percent (مثل 10).',
         body: { office_name: 'مكتب التوصيل', office_phone: '0112345678', max_open_orders_per_captain: 2, work_day_start: '06:00', waiting_alert_minutes: 10 },
         test() {
             pm.test('status 200', () => pm.response.to.have.status(200));

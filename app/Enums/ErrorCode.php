@@ -17,6 +17,7 @@ enum ErrorCode: string
     case MethodNotAllowed = 'METHOD_NOT_ALLOWED';
     case TooManyRequests = 'TOO_MANY_REQUESTS';
     case ServerError = 'SERVER_ERROR';
+    case ServiceUnavailable = 'SERVICE_UNAVAILABLE';
 
     // Accounts
     case AccountNotAuthorized = 'ACCOUNT_NOT_AUTHORIZED';
@@ -62,6 +63,7 @@ enum ErrorCode: string
             self::MethodNotAllowed => 405,
             self::TooManyRequests => 429,
             self::ServerError => 500,
+            self::ServiceUnavailable => 503,
             default => 409,
         };
     }

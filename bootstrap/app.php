@@ -3,12 +3,12 @@
 use App\Enums\ErrorCode;
 use App\Exceptions\ApiException;
 use App\Http\Middleware\AddServerTime;
+use App\Http\Middleware\ThrottleApi;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -33,8 +33,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(AddServerTime::class);
 
         // The "api" rate limiter (AppServiceProvider), global so it runs before
-        // authentication: requests with a bad token are counted too.
-        $middleware->append(ThrottleRequests::class.':api');
+        // authentication: requests with a bad token are counted too. The
+        // health check still answers when the cache it counts in is down.
+        $middleware->append(ThrottleApi::class.':api');
 
         // Sign-in happens in the frontend with Clerk: there is no login page to
         // redirect guests to, they always get a 401 { message, code }.

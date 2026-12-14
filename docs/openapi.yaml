@@ -96,11 +96,16 @@ paths:
     get:
       tags: [النظام]
       summary: فحص عمل الخادم
+      description: |
+        عام بلا توكن، للمراقبة ولـ `deploy.sh`. يفحص فعليًا كل طلب: قاعدة البيانات (استعلام)، والكاش (كتابة وقراءة)،
+        والطابور (الاتصال بطابوري `default` و`realtime`). كلها سليمة = 200 و`checks` كلها `ok`.
+        أي خدمة معطّلة = 503 `SERVICE_UNAVAILABLE`، والرسالة تسمّيها، و`context.checks` فيه نتيجة كل فحص.
+        سبب العطل لا يُرسل (يُسجَّل في سجل الخادم فقط).
       operationId: health
       security: []
       responses:
         '200':
-          description: الخادم يعمل
+          description: الخادم وكل الخدمات تعمل
           content:
             application/json:
               schema:
@@ -109,10 +114,20 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [status, server_time]
+                    required: [status, server_time, checks]
                     properties:
-                      status: { type: string, example: ok }
+                      status: { type: string, enum: [ok] }
                       server_time: { $ref: '#/components/schemas/DateTime' }
+                      checks: { $ref: '#/components/schemas/HealthChecks' }
+        '503':
+          description: خدمة أو أكثر لا تستجيب
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                message: 'الخادم يعمل لكن هذه الخدمات لا تستجيب: قاعدة البيانات. أبلغ مسؤول السيرفر.'
+                code: SERVICE_UNAVAILABLE
+                context: { checks: { database: failed, cache: ok, queue: ok } }
 
   /search:
     get:
@@ -842,7 +857,8 @@ paths:
         §2.5، §4.4. للدورين. تُرسل الحقول المتغيّرة فقط مع `updated_at`. مسموح حتى يبلغ الطلب حالة نهائية،
         وبعدها `ORDER_FINAL` مع `context.status`. كل تعديل يُسجَّل قبل/بعد (updated).
         العنوان من عناوين زبون الطلب الظاهرة، ويُنسخ نصه على الطلب.
-        تغيير الأجرة يضع `fee_modified`، ولا يرفع الحصة تلقائيًا؛ أجرة أقل من الحصة = `SHARE_GREATER_THAN_FEE`،
+        تغيير الأجرة يضع `fee_modified`. الحصة الثابتة لا تتغيّر معه؛ أجرة أقل منها = `SHARE_GREATER_THAN_FEE`.
+        والحصة المأخوذة نسبةً (`share_percent` ليس null) تُحسب من جديد من الأجرة الجديدة، إلا إن عدّلها المدير يدويًا (`share_modified`)،
         والطلب المقفل بدفعة = `ORDER_LOCKED`.
         `meta.needs_reprint = true` إن كان الطلب مع كابتن وتغيّر ما على فاتورته (يبرز زر إعادة الطباعة/الإرسال).
         **`updated_at` (إجباري):** قيمة `updated_at` من آخر استجابة للطلب. إن تغيّر الطلب بعدها (تعديل أو إسناد أو
@@ -896,7 +912,7 @@ paths:
       tags: [الطلبات]
       summary: تعديل حصة المكتب على طلب بعينه
       description: |
-        للمدير وحده (§4.4). يضع `share_modified`. الحصة بين صفر والأجرة (`SHARE_GREATER_THAN_FEE`).
+        للمدير وحده (§4.4). يضع `share_modified`، فلا تُحسب الحصة من النسبة بعدها عند تعديل الأجرة. الحصة بين صفر والأجرة (`SHARE_GREATER_THAN_FEE`).
         مسموح على الطلب «تم التوصيل» ما لم تُقفله دفعة (`ORDER_LOCKED`)، ومرفوض على الملغى (`ORDER_FINAL`).
         يُسجَّل (share_updated).
         **`updated_at` (إجباري):** قيمة `updated_at` من آخر استجابة للطلب. إن تغيّر الطلب بعدها (تعديل أو إسناد أو
@@ -1591,6 +1607,7 @@ paths:
         كل حقل اختياري؛ يُغيَّر ما يُرسل فقط، والمفاتيح غير المعروفة تُتجاهل.
         تُسجَّل الحقول التي تغيّرت فعلًا (قبل/بعد) في سجل واحد، ولا سجل إن لم يتغيّر شيء.
         يسري على الطلبات الجديدة فقط (الأجرة والحصة مثبّتتان على كل طلب). تخفيض الحد الأقصى لا يمسّ الطلبات المسندة سابقًا.
+        حصة المكتب: `office_share_mode` يختار بين المبلغ الثابت `default_office_share` والنسبة `office_share_percent` من الأجرة (`OfficeShareMode`).
       operationId: updateSettings
       x-roles: [admin]
       requestBody:
@@ -2197,12 +2214,22 @@ components:
           type: object
           description: بيانات مساعدة للواجهة حسب الرمز
           additionalProperties: true
+    HealthChecks:
+      type: object
+      required: [database, cache, queue]
+      properties:
+        database: { $ref: '#/components/schemas/HealthCheckResult' }
+        cache: { $ref: '#/components/schemas/HealthCheckResult' }
+        queue: { $ref: '#/components/schemas/HealthCheckResult' }
+    HealthCheckResult:
+      type: string
+      enum: [ok, failed]
     ErrorCode:
       type: string
       description: |
         رمز ثابت تعتمد عليه الواجهة، ويحدد حالة HTTP: 422 لـ VALIDATION_FAILED، 401 لـ UNAUTHENTICATED،
         403 لـ FORBIDDEN وACCOUNT_NOT_AUTHORIZED وACCOUNT_INACTIVE، 404 لـ NOT_FOUND وCUSTOMER_NOT_FOUND،
-        405 لـ METHOD_NOT_ALLOWED، 429 لـ TOO_MANY_REQUESTS، 500 لـ SERVER_ERROR، و409 لكل رموز رفض العمل الباقية.
+        405 لـ METHOD_NOT_ALLOWED، 429 لـ TOO_MANY_REQUESTS، 500 لـ SERVER_ERROR، 503 لـ SERVICE_UNAVAILABLE (`/health`)، و409 لكل رموز رفض العمل الباقية.
         المصادقة عبر Clerk، لذلك أُزيلت INVALID_CREDENTIALS وACCOUNT_LOCKED وUSERNAME_TAKEN.
       enum:
         - VALIDATION_FAILED
@@ -2212,6 +2239,7 @@ components:
         - METHOD_NOT_ALLOWED
         - TOO_MANY_REQUESTS
         - SERVER_ERROR
+        - SERVICE_UNAVAILABLE
         - ACCOUNT_NOT_AUTHORIZED
         - ACCOUNT_INACTIVE
         - CUSTOMER_NOT_FOUND
@@ -2519,6 +2547,13 @@ components:
             office_share:
               $ref: '#/components/schemas/Money'
               description: يُرسل لمن يملك `accounting.manage` (المدير) فقط ويُحذف للموظف (قرار، §4.2)
+            share_percent:
+              type: [integer, 'null']
+              minimum: 0
+              maximum: 100
+              description: |
+                النسبة التي أُخذت بها حصة المكتب من الأجرة حين حُفظ الطلب؛ null لحصة ثابتة. للمدير فقط مثل `office_share`.
+                عند تعديل الأجرة تُحسب الحصة من جديد بهذه النسبة، إلا إن عدّل المدير الحصة يدويًا (`share_modified`).
             is_locked: { type: boolean, description: محسوب في دفعة مقبوضة }
             locked_by_payment_id: { type: [integer, 'null'] }
             cancel_reason: { oneOf: [{ $ref: '#/components/schemas/CancelReason' }, { type: 'null' }] }
@@ -2818,13 +2853,15 @@ components:
     # ─── الإعدادات ───
     Settings:
       type: object
-      required: [office_name, office_phone, office_logo_url, default_fee, default_office_share, max_open_orders_per_captain, work_day_start, invoice_show_old_currency, alert_sound_enabled, waiting_alert_minutes, late_alert_minutes, updated_by, updated_at]
+      required: [office_name, office_phone, office_logo_url, default_fee, default_office_share, office_share_mode, office_share_percent, max_open_orders_per_captain, work_day_start, invoice_show_old_currency, alert_sound_enabled, waiting_alert_minutes, late_alert_minutes, updated_by, updated_at]
       properties:
         office_name: { type: [string, 'null'] }
         office_phone: { type: [string, 'null'] }
         office_logo_url: { type: [string, 'null'] }
         default_fee: { $ref: '#/components/schemas/Money' }
-        default_office_share: { $ref: '#/components/schemas/Money', description: يبدأ بصفر }
+        default_office_share: { $ref: '#/components/schemas/Money', description: يبدأ بصفر؛ يُستعمل حين `office_share_mode = fixed` }
+        office_share_mode: { $ref: '#/components/schemas/OfficeShareMode' }
+        office_share_percent: { type: integer, minimum: 0, maximum: 100, default: 10, description: 'نسبة حصة المكتب من الأجرة، يُستعمل حين `office_share_mode = percent`' }
         max_open_orders_per_captain: { type: integer, minimum: 1, maximum: 5, default: 2 }
         work_day_start: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', default: '06:00' }
         invoice_show_old_currency: { type: boolean, default: false }
@@ -2845,12 +2882,22 @@ components:
         office_phone: { type: [string, 'null'], maxLength: 30 }
         default_fee: { $ref: '#/components/schemas/Money' }
         default_office_share: { $ref: '#/components/schemas/Money' }
+        office_share_mode: { $ref: '#/components/schemas/OfficeShareMode' }
+        office_share_percent: { type: integer, minimum: 0, maximum: 100, example: 10 }
         max_open_orders_per_captain: { type: integer, minimum: 1, maximum: 5 }
         work_day_start: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', example: '06:00' }
         invoice_show_old_currency: { type: boolean }
         alert_sound_enabled: { type: boolean }
         waiting_alert_minutes: { type: integer, minimum: 1, maximum: 1440 }
         late_alert_minutes: { type: integer, minimum: 1, maximum: 1440 }
+    OfficeShareMode:
+      type: string
+      enum: [fixed, percent]
+      description: |
+        طريقة حساب حصة المكتب للطلبات الجديدة (للمدير):
+        fixed = مبلغ ثابت `default_office_share` على كل طلب؛
+        percent = `office_share_percent` من أجرة الطلب، مقرّبة لأقرب ليرة (10% من 2345 = 235).
+        تُحفظ النسبة مع الطلب (`share_percent`)، فتغيير الإعدادات لاحقًا لا يمسّ الطلبات الموجودة.
     PublicSettings:
       type: object
       required: [office_name, office_logo_url, default_fee, max_open_orders_per_captain, work_day_start, alert_sound_enabled, waiting_alert_minutes, late_alert_minutes]
