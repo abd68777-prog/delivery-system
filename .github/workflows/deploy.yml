@@ -1,0 +1,41 @@
+name: Deploy API + stack to HardBrain VPS
+
+# Every push to main deploys the backend through ./deploy.sh on the server
+# (docs/DEPLOY.md). The frontend is not touched: FRONTEND_PATH on the server
+# points to no folder, so deploy.sh leaves the running frontend container alone.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time, and never stopped halfway (migrations, image build):
+# a newer push waits for the running deploy, then deploys the latest main.
+concurrency:
+  group: deploy-ego-backend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Deploy over SSH
+        # appleboy/ssh-action v1.2.0, pinned to its commit: it holds the server's SSH key.
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script_stop: true
+          command_timeout: 40m
+          script: |
+            set -euo pipefail
+            cd /opt/delivery-system
+            git fetch origin main
+            git reset --hard origin/main
+            chmod +x deploy.sh
+            ./deploy.sh --no-pull
+            echo "Deploy OK $(date -Is)"
