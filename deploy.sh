@@ -56,9 +56,11 @@ elif ! compose run --rm --entrypoint sh certbot -c "test -f /etc/letsencrypt/ren
     compose exec nginx nginx -s reload
 fi
 
+# Up to two minutes: on a first deploy the health check waits for the first
+# queue heartbeat, which the scheduler sends at the start of a minute.
 echo "== waiting for the API"
 url="https://${DOMAIN}:${HTTPS_PORT}/api/v1/health"
-for _ in $(seq 1 30); do
+for _ in $(seq 1 60); do
     if curl -fsS ${curl_tls[@]+"${curl_tls[@]}"} --max-time 5 "$url" >/dev/null 2>&1; then
         echo "OK: $url"
         compose ps

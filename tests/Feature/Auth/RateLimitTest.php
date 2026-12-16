@@ -49,7 +49,7 @@ class RateLimitTest extends TestCase
         config(['app.api_rate_limit' => 1]);
 
         foreach (range(1, 3) as $_) {
-            $this->getJson('/api/v1/health')->assertOk();
+            $this->assertNotSame(429, $this->getJson('/api/v1/health')->status());
         }
     }
 }

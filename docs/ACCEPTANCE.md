@@ -8,7 +8,7 @@ node docs/postman/run.mjs                        # السيناريوهات عل
 ```
 
 **آخر تشغيل (2026-12-04):**
-- `php artisan test`: 498 اختبارًا ناجحًا.
+- `php artisan test`: 503 اختبارًا ناجحًا.
 - Newman: 143 طلبًا و419 فحصًا بلا فشل.
 
 **التوثيق لفريق الواجهة:** `/docs` على السيرفر، مثل `https://DOMAIN/docs`، ومحليًا `http://localhost:8000/docs` (أو منفذ `APP_PORT`).

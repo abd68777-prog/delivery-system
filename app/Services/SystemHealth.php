@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\QueueHeartbeat;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -18,8 +19,8 @@ use Throwable;
  */
 class SystemHealth
 {
-    /** The queues the workers read (docker-compose.prod.yml). */
-    private const QUEUES = ['default', 'realtime'];
+    /** A heartbeat is sent every minute: older than this, no worker runs it. */
+    private const HEARTBEAT_MAX_AGE_SECONDS = 300;
 
     /**
      * @return array{database: 'ok'|'failed', cache: 'ok'|'failed', queue: 'ok'|'failed'}
@@ -50,11 +51,25 @@ class SystemHealth
         }
     }
 
-    /** The queue connection answers for each queue the workers read. */
+    /**
+     * The queue connection answers, and a worker ran the last heartbeat of
+     * each queue (App\Jobs\QueueHeartbeat): a queue that only fills up fails.
+     */
     public function queue(): void
     {
-        foreach (self::QUEUES as $queue) {
+        $stale = [];
+
+        foreach (QueueHeartbeat::QUEUES as $queue) {
             Queue::size($queue);
+            $last = Cache::get(QueueHeartbeat::cacheKey($queue));
+
+            if ($last === null || now()->getTimestamp() - (int) $last > self::HEARTBEAT_MAX_AGE_SECONDS) {
+                $stale[] = $queue;
+            }
+        }
+
+        if ($stale !== []) {
+            throw new RuntimeException('No recent heartbeat on: '.implode(', ', $stale).'. Check the queue workers and the scheduler.');
         }
     }
 

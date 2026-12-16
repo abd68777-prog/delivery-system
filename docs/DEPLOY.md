@@ -120,6 +120,7 @@ docker compose -f docker-compose.prod.yml exec app tail -f storage/logs/laravel-
 |---|---|
 | `/` يرجع 502 | الواجهة غير مبنية: المجلد `FRONTEND_PATH` غير موجود، أو حاوية `frontend` متوقفة. |
 | الـ API يرجع 401 لكل طلب | `CLERK_ISSUER` أو `CLERK_JWT_KEY` ليسا لنسخة Clerk الإنتاجية. |
+| `/api/v1/health` يرجع 503 و`queue: failed` | حاوية `queue` أو `realtime` أو `scheduler` متوقفة (لا worker نفّذ مهمة خلال 5 دقائق). اسم الطابور في سجل Laravel. بعد تشغيل السيرفر من جديد ينتظر الفحص دقيقة حتى أول مهمة. |
 | WebSocket يُرفض (4009) | `FRONTEND_URL` لا يطابق دومين الواجهة حرفيًا (`https://` بلا `/` في الآخر). |
 | فشل طلب الشهادة | سجل DNS لم يصل بعد، أو المنفذ 80 مغلق. |
 

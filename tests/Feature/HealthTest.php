@@ -2,19 +2,31 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\QueueHeartbeat;
 use App\Services\SystemHealth;
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\TestCase;
 
 class HealthTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo('2026-12-02 09:00:00');
+        $this->heartbeat('default');
+        $this->heartbeat('realtime');
+    }
+
     #[Test]
     public function health_is_public_and_checks_the_database_cache_and_queue(): void
     {
-        $this->travelTo('2026-12-02 09:00:00');
         $this->diskIs(['used_percent' => 72.4, 'free_gb' => 27.6, 'total_gb' => 100.0]);
 
         $this->getJson('/api/v1/health')
@@ -111,6 +123,56 @@ class HealthTest extends TestCase
             ->assertStatus(503)
             ->assertJsonPath('message', 'الخادم يعمل لكن هذه الخدمات لا تستجيب: الكاش، طابور المهام. أبلغ مسؤول السيرفر.')
             ->assertJsonPath('context.checks', ['database' => 'ok', 'cache' => 'failed', 'queue' => 'failed']);
+    }
+
+    #[Test]
+    public function a_heartbeat_up_to_five_minutes_old_is_ok(): void
+    {
+        $this->travel(5)->minutes();
+
+        $this->getJson('/api/v1/health')->assertOk()->assertJsonPath('data.checks.queue', 'ok');
+    }
+
+    #[Test]
+    #[TestWith(['default'])]
+    #[TestWith(['realtime'])]
+    public function a_queue_without_a_heartbeat_fails(string $queue): void
+    {
+        Cache::forget(QueueHeartbeat::cacheKey($queue));
+
+        $this->assertOnlyTheQueueFails($queue);
+    }
+
+    #[Test]
+    #[TestWith(['default', 'realtime'])]
+    #[TestWith(['realtime', 'default'])]
+    public function a_heartbeat_older_than_five_minutes_fails_although_the_other_queue_is_fresh(string $dead, string $alive): void
+    {
+        $this->travel(301)->seconds();
+        $this->heartbeat($alive);
+
+        $this->assertOnlyTheQueueFails($dead);
+    }
+
+    /** The queue's name goes to the log, never to the public answer. */
+    private function assertOnlyTheQueueFails(string $queue): void
+    {
+        Log::shouldReceive('warning')->once()->withArgs(
+            fn (string $message, array $context) => str_contains($context['exception'], "No recent heartbeat on: {$queue}."),
+        );
+
+        $this->getJson('/api/v1/health')
+            ->assertStatus(503)
+            ->assertExactJson([
+                'message' => 'الخادم يعمل لكن هذه الخدمات لا تستجيب: طابور المهام. أبلغ مسؤول السيرفر.',
+                'code' => 'SERVICE_UNAVAILABLE',
+                'context' => ['checks' => ['database' => 'ok', 'cache' => 'ok', 'queue' => 'failed']],
+            ]);
+    }
+
+    private function heartbeat(string $queue): void
+    {
+        (new QueueHeartbeat($queue))->handle();
     }
 
     /**
