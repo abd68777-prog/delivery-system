@@ -101,6 +101,8 @@ paths:
         والطابور (الاتصال بطابوري `default` و`realtime`). كلها سليمة = 200 و`checks` كلها `ok`.
         أي خدمة معطّلة = 503 `SERVICE_UNAVAILABLE`، والرسالة تسمّيها، و`context.checks` فيه نتيجة كل فحص.
         سبب العطل لا يُرسل (يُسجَّل في سجل الخادم فقط).
+        `checks.disk` أرقام للمراقبة فقط: قرص ممتلئ لا يغيّر `status` ولا رمز HTTP، ويُحذف الحقل إن تعذّرت قراءة القرص.
+        بلا حد للطلبات، و`Cache-Control: no-store` في 200 و503.
       operationId: health
       security: []
       responses:
@@ -118,7 +120,12 @@ paths:
                     properties:
                       status: { type: string, enum: [ok] }
                       server_time: { $ref: '#/components/schemas/DateTime' }
-                      checks: { $ref: '#/components/schemas/HealthChecks' }
+                      checks:
+                        allOf:
+                          - $ref: '#/components/schemas/HealthChecks'
+                          - type: object
+                            properties:
+                              disk: { $ref: '#/components/schemas/DiskUsage' }
         '503':
           description: خدمة أو أكثر لا تستجيب
           content:
@@ -2221,6 +2228,14 @@ components:
         database: { $ref: '#/components/schemas/HealthCheckResult' }
         cache: { $ref: '#/components/schemas/HealthCheckResult' }
         queue: { $ref: '#/components/schemas/HealthCheckResult' }
+    DiskUsage:
+      type: object
+      description: استعمال قرص الخادم، مقرّبًا لخانة عشرية واحدة
+      required: [used_percent, free_gb, total_gb]
+      properties:
+        used_percent: { type: number, minimum: 0, maximum: 100, example: 72.4 }
+        free_gb: { type: number, minimum: 0, description: GiB, example: 27.6 }
+        total_gb: { type: number, minimum: 0, description: GiB, example: 100 }
     HealthCheckResult:
       type: string
       enum: [ok, failed]

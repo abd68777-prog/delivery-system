@@ -13,6 +13,7 @@ class HealthController extends Controller
     /**
      * Public check that the server and the services it needs work (openapi:
      * health). Any failed service answers 503 SERVICE_UNAVAILABLE, naming it.
+     * The disk is information only: it never changes the status.
      */
     public function __invoke(SystemHealth $health): JsonResponse
     {
@@ -29,11 +30,13 @@ class HealthController extends Controller
             );
         }
 
+        $disk = $health->disk();
+
         return response()->json([
             'data' => [
                 'status' => 'ok',
                 'server_time' => now()->toIso8601String(),
-                'checks' => $checks,
+                'checks' => $disk === null ? $checks : [...$checks, 'disk' => $disk],
             ],
         ]);
     }

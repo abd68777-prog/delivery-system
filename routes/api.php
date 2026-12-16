@@ -19,10 +19,11 @@ use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Api\V1\StatsController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Middleware\NoStore;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
-    Route::get('health', HealthController::class)->name('health');
+    Route::get('health', HealthController::class)->middleware(NoStore::class)->name('health');
 
     Route::middleware('auth:clerk')->group(function () {
         Route::get('me', MeController::class)->name('me');

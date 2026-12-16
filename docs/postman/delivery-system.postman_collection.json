@@ -61,7 +61,9 @@
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
                   "pm.test('status ok', () => pm.expect(pm.response.json().data.status).to.equal('ok'));",
-                  "pm.test('database, cache and queue checked', () => pm.expect(pm.response.json().data.checks).to.eql({ database: 'ok', cache: 'ok', queue: 'ok' }));"
+                  "pm.test('database, cache and queue checked', () => pm.expect(pm.response.json().data.checks).to.include({ database: 'ok', cache: 'ok', queue: 'ok' }));",
+                  "pm.test('disk usage in numbers', () => pm.expect(pm.response.json().data.checks.disk.used_percent).to.be.within(0, 100));",
+                  "pm.test('never cached', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));"
                 ]
               }
             }
@@ -85,7 +87,7 @@
                 "health"
               ]
             },
-            "description": "عام بلا توكن. يفحص قاعدة البيانات والكاش والطابور؛ أي خدمة معطّلة = 503 SERVICE_UNAVAILABLE برسالة تسمّيها.",
+            "description": "عام بلا توكن. يفحص قاعدة البيانات والكاش والطابور؛ أي خدمة معطّلة = 503 SERVICE_UNAVAILABLE برسالة تسمّيها. و`checks.disk` أرقام استعمال القرص للمراقبة.",
             "auth": {
               "type": "noauth"
             }

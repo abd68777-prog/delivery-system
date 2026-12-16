@@ -59,6 +59,34 @@ class SystemHealth
     }
 
     /**
+     * Disk usage for the monitoring dashboard, in percent and GiB. Numbers
+     * only: the dashboard applies the thresholds, a full disk is not a failed
+     * service. Null when it can't be read, so the field is left out.
+     *
+     * Measured on storage/, a Docker volume next to the database's (both in
+     * Docker's data folder on the server), not on the image's own files.
+     *
+     * @return array{used_percent: float, free_gb: float, total_gb: float}|null
+     */
+    public function disk(): ?array
+    {
+        $total = @disk_total_space(storage_path());
+        $free = @disk_free_space(storage_path());
+
+        if (! $total || $free === false) {
+            Log::warning('Health check: the disk usage could not be read.', ['path' => storage_path()]);
+
+            return null;
+        }
+
+        return [
+            'used_percent' => round(($total - $free) / $total * 100, 1),
+            'free_gb' => round($free / 1024 ** 3, 1),
+            'total_gb' => round($total / 1024 ** 3, 1),
+        ];
+    }
+
+    /**
      * @param  Closure(): void  $check
      * @return 'ok'|'failed'
      */

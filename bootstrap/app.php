@@ -34,7 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // The "api" rate limiter (AppServiceProvider), global so it runs before
         // authentication: requests with a bad token are counted too. The
-        // health check still answers when the cache it counts in is down.
+        // health check is not limited.
         $middleware->append(ThrottleApi::class.':api');
 
         // Sign-in happens in the frontend with Clerk: there is no login page to
