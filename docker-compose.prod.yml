@@ -35,6 +35,8 @@ x-app-env: &app-env
   # Config, routes, events and views cached at start; PHP files never re-checked.
   APP_OPTIMIZE: "true"
   PHP_OPCACHE_VALIDATE_TIMESTAMPS: "0"
+  # The deployed commit, set by deploy.sh: Sentry ties each error to it.
+  SENTRY_RELEASE: ${SENTRY_RELEASE:-}
 
 x-app: &app
   image: delivery-system-app:production

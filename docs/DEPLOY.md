@@ -124,6 +124,20 @@ docker compose -f docker-compose.prod.yml exec app tail -f storage/logs/laravel-
 | WebSocket يُرفض (4009) | `FRONTEND_URL` لا يطابق دومين الواجهة حرفيًا (`https://` بلا `/` في الآخر). |
 | فشل طلب الشهادة | سجل DNS لم يصل بعد، أو المنفذ 80 مغلق. |
 
+### Sentry
+
+الأخطاء غير المتوقعة (500) والـ tracing (10% من الطلبات) وسجلات `warning` وما فوق تصل لمشروع `ego-delivery-server` في Sentry. رفض العمل (`ApiException`) لا يُرسل، ولا أجسام الطلبات (فيها أسماء الزبائن وأرقامهم).
+
+في `.env` على السيرفر:
+
+```dotenv
+SENTRY_LARAVEL_DSN=...        # من Sentry: Project Settings > Client Keys (DSN)
+SENTRY_ENABLE_LOGS=true
+LOG_STACK=daily,sentry_logs
+```
+
+ثم `docker compose -f docker-compose.prod.yml up -d --force-recreate app queue realtime scheduler`. الـ `release` هو رقم الـ commit، يضعه `deploy.sh` بكل نشر. بلا DSN لا يُرسل شيء.
+
 ## لما يكبر الشغل
 
 الكود جاهز لبيانات أكبر: القوائم والتقارير والإحصائيات بعدد ثابت من الاستعلامات على فهارس. الذي يُرفع مع زيادة الأجهزة والبيانات هو الإعدادات:

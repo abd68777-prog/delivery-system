@@ -36,6 +36,9 @@ if [ "${1:-}" != "--no-pull" ]; then
 fi
 
 echo "== build"
+# Sentry ties each error to the deployed commit (docker-compose.prod.yml).
+SENTRY_RELEASE="$(git rev-parse --short HEAD 2>/dev/null || true)"
+export SENTRY_RELEASE
 compose build --pull
 
 echo "== start (the app container migrates and caches the config at start)"
