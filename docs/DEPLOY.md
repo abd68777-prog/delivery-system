@@ -136,7 +136,7 @@ SENTRY_ENABLE_LOGS=true
 LOG_STACK=daily,sentry_logs
 ```
 
-ثم `docker compose -f docker-compose.prod.yml up -d --force-recreate app queue realtime scheduler`. الـ `release` هو رقم الـ commit، يضعه `deploy.sh` بكل نشر. بلا DSN لا يُرسل شيء.
+ثم `docker compose -f docker-compose.prod.yml up -d --force-recreate app queue realtime scheduler`. الـ `release` هو رقم الـ commit: يمرّره `deploy.sh` وقت البناء فيُحفظ في الـ image، ويبقى مع أي إعادة تشغيل. بلا DSN لا يُرسل شيء.
 
 ## لما يكبر الشغل
 

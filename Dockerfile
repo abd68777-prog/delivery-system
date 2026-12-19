@@ -87,6 +87,11 @@ RUN chmod +x /usr/local/bin/entrypoint \
     && php artisan package:discover --ansi \
     && chown -R www-data:www-data storage bootstrap/cache
 
+# The commit this image was built from (deploy.sh), for Sentry. Last, so a
+# new commit does not invalidate the layers above.
+ARG SENTRY_RELEASE=
+ENV SENTRY_RELEASE=${SENTRY_RELEASE}
+
 EXPOSE 9000
 ENTRYPOINT ["entrypoint"]
 CMD ["php-fpm"]
