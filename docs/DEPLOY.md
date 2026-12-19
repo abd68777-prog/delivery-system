@@ -138,6 +138,8 @@ LOG_STACK=daily,sentry_logs
 
 ثم `docker compose -f docker-compose.prod.yml up -d --force-recreate app queue realtime scheduler`. الـ `release` هو رقم الـ commit: يمرّره `deploy.sh` وقت البناء فيُحفظ في الـ image، ويبقى مع أي إعادة تشغيل. بلا DSN لا يُرسل شيء.
 
+**Crons:** مهمة `QueueHeartbeat` على طابور `default` تسجّل حضورها كل دقيقة في monitor واحد `queue-heartbeat-default` (الخطة المجانية فيها monitor واحد). إذا غابت 5 دقائق متتالية يفتح Sentry issue وينبّه، فالسبب توقّف الـ `scheduler` أو حاوية `queue`. توقّف حاوية `realtime` وحدها لا يظهر هنا، لأن حاوية `queue` تخدم طابور `realtime` أيضًا فيستمر البث.
+
 ## لما يكبر الشغل
 
 الكود جاهز لبيانات أكبر: القوائم والتقارير والإحصائيات بعدد ثابت من الاستعلامات على فهارس. الذي يُرفع مع زيادة الأجهزة والبيانات هو الإعدادات:
