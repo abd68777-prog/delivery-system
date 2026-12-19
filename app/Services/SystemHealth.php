@@ -57,10 +57,27 @@ class SystemHealth
      */
     public function queue(): void
     {
+        foreach (QueueHeartbeat::QUEUES as $queue) {
+            Queue::size($queue);
+        }
+
+        $stale = $this->staleQueues();
+
+        if ($stale !== []) {
+            throw new RuntimeException('No recent heartbeat on: '.implode(', ', $stale).'. Check the queue workers and the scheduler.');
+        }
+    }
+
+    /**
+     * The queues no worker took a heartbeat from in the last five minutes.
+     *
+     * @return list<string>
+     */
+    public function staleQueues(): array
+    {
         $stale = [];
 
         foreach (QueueHeartbeat::QUEUES as $queue) {
-            Queue::size($queue);
             $last = Cache::get(QueueHeartbeat::cacheKey($queue));
 
             if ($last === null || now()->getTimestamp() - (int) $last > self::HEARTBEAT_MAX_AGE_SECONDS) {
@@ -68,9 +85,7 @@ class SystemHealth
             }
         }
 
-        if ($stale !== []) {
-            throw new RuntimeException('No recent heartbeat on: '.implode(', ', $stale).'. Check the queue workers and the scheduler.');
-        }
+        return $stale;
     }
 
     /**

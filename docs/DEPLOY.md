@@ -138,6 +138,25 @@ LOG_STACK=daily,sentry_logs
 
 ثم `docker compose -f docker-compose.prod.yml up -d --force-recreate app queue realtime scheduler`. الـ `release` هو رقم الـ commit: يمرّره `deploy.sh` وقت البناء فيُحفظ في الـ image، ويبقى مع أي إعادة تشغيل. بلا DSN لا يُرسل شيء.
 
+### تنبيهات Telegram
+
+عبر بوت المراقبة الموجود (Deep Code Monitor)، وكل رسالة تبدأ باسم المشروع (`APP_NAME`). في `.env` على السيرفر:
+
+```dotenv
+TELEGRAM_BOT_TOKEN=...   # توكن البوت من BotFather
+TELEGRAM_CHAT_ID=...     # المحادثة التي تصلها التنبيهات
+```
+
+ثم `docker compose -f docker-compose.prod.yml up -d --force-recreate app queue realtime scheduler`. بلا القيمتين لا يُرسل شيء.
+
+| التنبيه | متى | التكرار |
+|---|---|---|
+| ⚠️ فشلت مهمة بالخلفية | job فشل نهائيًا (اسمه وطابوره وسببه، والأرقام مخفية) | مرة كل 10 دقائق لكل نوع job |
+| 🔴 طابور متوقف | لا worker على طابور منذ 5 دقائق (يفحصه الـ `scheduler` كل دقيقة) | كل ساعة حتى يعود |
+| 🟢 عاد يعمل | بعد تنبيه التوقف | مرة |
+
+توقّف الـ `scheduler` نفسه لا يصل هنا (هو من يفحص): يصل من Sentry Crons ومن مراقبة `/health`.
+
 **Crons:** مهمة `QueueHeartbeat` على طابور `default` تسجّل حضورها كل دقيقة في monitor واحد `queue-heartbeat-default` (الخطة المجانية فيها monitor واحد). إذا غابت 5 دقائق متتالية يفتح Sentry issue وينبّه، فالسبب توقّف الـ `scheduler` أو حاوية `queue`. توقّف حاوية `realtime` وحدها لا يظهر هنا، لأن حاوية `queue` تخدم طابور `realtime` أيضًا فيستمر البث.
 
 ## لما يكبر الشغل

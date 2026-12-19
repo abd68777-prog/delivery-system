@@ -12,3 +12,10 @@ Artisan::command('inspire', function () {
 foreach (QueueHeartbeat::QUEUES as $queue) {
     Schedule::job(new QueueHeartbeat($queue), $queue)->everyMinute();
 }
+
+// Telegram alert when a queue has no worker (App\Console\Commands\CheckQueueWorkersCommand).
+// In the scheduler's own process, a second of work, never on a queue.
+Schedule::call(fn () => Artisan::call('app:check-queue-workers'))
+    ->name('check-queue-workers')
+    ->everyMinute()
+    ->withoutOverlapping();
